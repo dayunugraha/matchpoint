@@ -2,6 +2,8 @@ package com.matchpoint.app.ui.home
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.material.icons.outlined.Info
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -237,7 +239,8 @@ fun HomeScreen(
                             onOpenSelectPlayers = onOpenSelectPlayers,
                             onOpenLive = onOpenLive,
                             viewModel = viewModel,
-                            onGenerated = { playersOpen = false }
+                            onGenerated = { playersOpen = false },
+                            onShowMessage = { msg -> scope.launch { snackbarHostState.currentSnackbarData?.dismiss(); snackbarHostState.showSnackbar(msg) } }
                         )
                         if (!state.isFresh) players()
                     }
@@ -431,9 +434,36 @@ private fun PlayersSection(state: HomeUiState, viewModel: HomeViewModel, open: B
         ) {
             Text(
                 "PLAYERS · ${state.readyCount}/${players.size} READY",
-                fontFamily = GoogleSans, fontWeight = FontWeight.Bold, fontSize = 11.sp, color = Theme.textSecondary,
-                modifier = Modifier.weight(1f)
+                fontFamily = GoogleSans, fontWeight = FontWeight.Bold, fontSize = 11.sp, color = Theme.textSecondary
             )
+            var showHint by remember { mutableStateOf(false) }
+            Box {
+                Icon(
+                    Icons.Outlined.Info,
+                    contentDescription = "About ready players",
+                    tint = Theme.textSecondary,
+                    modifier = Modifier.padding(start = 6.dp).size(18.dp).clip(CircleShape).clickable { showHint = !showHint }
+                )
+                if (showHint) {
+                    androidx.compose.ui.window.Popup(
+                        alignment = Alignment.TopStart,
+                        offset = androidx.compose.ui.unit.IntOffset(0, 72),
+                        onDismissRequest = { showHint = false }
+                    ) {
+                        Text(
+                            "Mark at least ${state.draftType.requiredPlayerCount} players as Ready to generate matches.",
+                            fontFamily = GoogleSans, fontSize = 12.sp, color = Theme.textPrimary,
+                            modifier = Modifier
+                                .widthIn(max = 240.dp)
+                                .clip(SmoothCorner(12.dp))
+                                .background(androidx.compose.ui.graphics.lerp(Theme.backgroundBottom, Color.White, 0.14f))
+                                .border(1.dp, Theme.cardBorder, SmoothCorner(12.dp))
+                                .padding(horizontal = 12.dp, vertical = 8.dp)
+                        )
+                    }
+                }
+            }
+            androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
             Icon(
                 if (open) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
                 contentDescription = if (open) "Hide players" else "Show players",
@@ -482,7 +512,8 @@ private fun MatchesSection(
     onOpenSelectPlayers: (UUID, String) -> Unit,
     onOpenLive: (UUID) -> Unit,
     viewModel: HomeViewModel,
-    onGenerated: () -> Unit
+    onGenerated: () -> Unit,
+    onShowMessage: (String) -> Unit
 ) {
     var confirmRegenerate by remember { mutableStateOf(false) }
     var customDialog by remember { mutableStateOf(false) }
@@ -504,7 +535,12 @@ private fun MatchesSection(
         if (busy) MatchesSkeleton() else Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
     if (state.isFresh) {
         Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            PrimaryButton(text = "Generate matches", enabled = state.canGenerate, onClick = generate)
+            PrimaryButton(
+                text = "Generate matches",
+                enabled = state.canGenerate,
+                onDisabledClick = { onShowMessage("Mark at least $required players as Ready to generate matches") },
+                onClick = generate
+            )
             GhostButton(text = "Create custom match", onClick = { customDialog = true })
         }
     } else {
@@ -608,14 +644,6 @@ private fun MatchesSection(
     }
         }
     }
-    if (!state.canGenerate && (state.isFresh || state.drafts.isEmpty())) {
-        Text(
-            "Mark at least $required players as Ready to generate matches.",
-            fontFamily = GoogleSans, fontSize = 12.sp, color = Theme.textSecondary,
-            textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth()
-        )
-    }
-
     scoring?.let { m ->
         com.matchpoint.app.ui.common.FinalScoreDialog(
             sideANames = m.sideANames,

@@ -36,6 +36,8 @@ fun PrimaryButton(
     text: String,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
+    /** When set, tapping the dimmed (disabled) button calls this instead of doing nothing. */
+    onDisabledClick: (() -> Unit)? = null,
     onClick: () -> Unit
 ) {
     Text(
@@ -47,7 +49,7 @@ fun PrimaryButton(
             .fillMaxWidth()
             .clip(SmoothCorner(14.dp))
             .background(if (enabled) Theme.accent else Theme.accent.copy(alpha = 0.35f))
-            .clickable(enabled = enabled, onClick = onClick)
+            .clickable(enabled = enabled || onDisabledClick != null, onClick = if (enabled) onClick else (onDisabledClick ?: {}))
             .padding(vertical = 14.dp)
     )
 }

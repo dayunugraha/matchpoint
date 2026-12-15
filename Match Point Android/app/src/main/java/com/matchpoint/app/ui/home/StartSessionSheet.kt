@@ -180,22 +180,22 @@ fun StartSessionSheet(viewModel: HomeViewModel, onDismiss: () -> Unit, onCreated
                     SectionLabel("WIN CONDITION")
                     Column {
                         WinConditionRow("First to X Games", "e.g. First to 8 games", customWinConditionIsGames) { customWinConditionIsGames = true }
+                        if (customWinConditionIsGames) {
+                            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 4.dp, bottom = 12.dp)) {
+                                Text("First to", fontFamily = GoogleSans, fontSize = 14.sp, color = Theme.textPrimary, modifier = Modifier.padding(end = 8.dp))
+                                Box(modifier = Modifier.width(64.dp)) {
+                                    ThemedField(
+                                        value = customGames,
+                                        onValueChange = { customGames = it.filter(Char::isDigit) },
+                                        placeholder = "",
+                                        textAlign = TextAlign.Center
+                                    )
+                                }
+                                Text("games", fontFamily = GoogleSans, fontSize = 14.sp, color = Theme.textPrimary, modifier = Modifier.padding(start = 8.dp))
+                            }
+                        }
                         HorizontalDivider(color = Theme.cardBorder)
                         WinConditionRow("Standard Tennis", "Best of 3 Sets", !customWinConditionIsGames) { customWinConditionIsGames = false }
-                    }
-                    if (customWinConditionIsGames) {
-                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 10.dp)) {
-                            Text("First to", fontFamily = GoogleSans, fontSize = 14.sp, color = Theme.textPrimary, modifier = Modifier.padding(end = 8.dp))
-                            Box(modifier = Modifier.width(64.dp)) {
-                                ThemedField(
-                                    value = customGames,
-                                    onValueChange = { customGames = it.filter(Char::isDigit) },
-                                    placeholder = "8",
-                                    textAlign = TextAlign.Center
-                                )
-                            }
-                            Text("games", fontFamily = GoogleSans, fontSize = 14.sp, color = Theme.textPrimary, modifier = Modifier.padding(start = 8.dp))
-                        }
                     }
                 }
 
