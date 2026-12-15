@@ -62,32 +62,7 @@ fun MatchSettingsScreen(
         }
     ) { padding ->
         Column(modifier = Modifier.fillMaxSize().padding(padding).padding(20.dp)) {
-            Text("STARTING SERVER", fontFamily = GoogleSans, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, fontSize = 11.sp, color = Theme.textSecondary, modifier = Modifier.padding(bottom = 8.dp))
-            GlassCard(modifier = Modifier.fillMaxWidth()) {
-                Column {
-                    state.participants.forEachIndexed { index, (id, name) ->
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable { viewModel.setStartingServer(id) }
-                                .padding(vertical = 10.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(name, fontFamily = GoogleSans, fontSize = 14.sp, color = Theme.textPrimary)
-                            if (state.selectedServerId == id) {
-                                Icon(Icons.Default.CheckCircle, contentDescription = "Selected", tint = Theme.accent)
-                            }
-                        }
-                        if (index < state.participants.size - 1) HorizontalDivider(color = Theme.cardBorder)
-                    }
-                    if (state.participants.isEmpty()) {
-                        Text("Select players for this match first.", fontFamily = GoogleSans, fontSize = 13.sp, color = Theme.textSecondary)
-                    }
-                }
-            }
-
-            Text("SCORING AT 40–40", fontFamily = GoogleSans, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, fontSize = 11.sp, color = Theme.textSecondary, modifier = Modifier.padding(top = 24.dp, bottom = 8.dp))
+            Text("SCORING AT 40–40", fontFamily = GoogleSans, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, fontSize = 11.sp, color = Theme.textSecondary, modifier = Modifier.padding(bottom = 8.dp))
             GlassCard(modifier = Modifier.fillMaxWidth()) {
                 com.matchpoint.app.ui.common.DeuceModePicker(selected = state.deuceMode, onSelect = { viewModel.setDeuceMode(it) })
             }
