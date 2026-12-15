@@ -2,10 +2,6 @@ package com.matchpoint.app.ui.match
 
 import com.matchpoint.app.BuildConfig
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.WindowInsetsSides
-import androidx.compose.foundation.layout.only
-import androidx.compose.foundation.layout.statusBars
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -262,7 +258,6 @@ fun LiveMatchScreen(
 
     Scaffold(
         containerColor = Color.Transparent,
-        contentWindowInsets = WindowInsets.statusBars.only(WindowInsetsSides.Top),
         topBar = {
             CenterAlignedTopAppBar(
                 title = { Text("Live Scoring", style = themeTitle(18.sp), color = Theme.textPrimary) },

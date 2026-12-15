@@ -9,6 +9,7 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
@@ -88,9 +89,11 @@ fun RootNavGraph(
     ) { padding ->
         NavHost(
             navController = navController,
-            startDestination = Routes.HOME,
-            modifier = Modifier.padding(bottom = padding.calculateBottomPadding())
+            startDestination = Routes.HOME
         ) {
+            // Only tab screens are padded for the bottom bar. A screen padded here would be resized
+            // while the bar slides in/out, so the live scoreboard's buttons jumped on Back.
+            val tabModifier = Modifier.padding(bottom = padding.calculateBottomPadding())
             composable(
                 Routes.HOME,
                 // Home recedes while the live scoreboard rises over it, and comes back the same way.
@@ -105,7 +108,7 @@ fun RootNavGraph(
                     } else null
                 }
             ) {
-                HomeScreen(
+                Box(tabModifier) { HomeScreen(
                     repository = repository,
                     preferences = preferences,
                     onOpenLive = { navController.navigate(Routes.liveMatch(it)) },
@@ -113,7 +116,7 @@ fun RootNavGraph(
                     onOpenMatchDetail = { navController.navigate(Routes.matchDetail(it)) },
                     onOpenMatchSettings = { navController.navigate(Routes.matchSettings(it)) },
                     onOpenSessionRoster = { navController.navigate(Routes.sessionRoster(it)) }
-                )
+                ) }
             }
             composable(
                 route = Routes.MATCH_SETTINGS,
@@ -130,19 +133,19 @@ fun RootNavGraph(
                 SessionRosterScreen(repository = repository, sessionId = sessionId, onBack = { navController.popBackStack() })
             }
             composable(Routes.MATCHES) {
-                MatchesListScreen(
+                Box(tabModifier) { MatchesListScreen(
                     repository = repository,
                     onOpenSessionHistory = { navController.navigate(Routes.sessionHistory(it)) }
-                )
+                ) }
             }
             composable(Routes.PLAYERS) {
-                PlayersListScreen(
+                Box(tabModifier) { PlayersListScreen(
                     repository = repository,
                     onOpenProfile = { navController.navigate(Routes.playerProfile(it)) }
-                )
+                ) }
             }
             composable(Routes.SETTINGS) {
-                SettingsScreen(preferences = preferences, backupService = backupService, wearEngineManager = wearEngineManager)
+                Box(tabModifier) { SettingsScreen(preferences = preferences, backupService = backupService, wearEngineManager = wearEngineManager) }
             }
             composable(
                 route = Routes.LIVE_MATCH,

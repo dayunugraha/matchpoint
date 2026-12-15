@@ -79,6 +79,7 @@ enum class CourtTheme(val displayName: String, val subtitle: String) {
     val playersEmptyIllustration: Int get() = res(R.drawable.players_empty_illustration, R.drawable.players_empty_illustration_wimbledon)
     val scoreboardEmptyIllustration: Int get() = res(R.drawable.scoreboard_empty_illustration, R.drawable.scoreboard_empty_illustration_wimbledon)
     val matchCompleteIllustration: Int get() = res(R.drawable.match_complete_illustration, R.drawable.match_complete_illustration_wimbledon)
+    val staticTennisBall: Int get() = res(R.drawable.tennis_ball_static, R.drawable.tennis_ball_static_wimbledon)
     val spinningTennisBall: Int get() = res(R.drawable.tennis_ball_3d, R.drawable.tennis_ball_3d_wimbledon)
     val pastMabarBadge: Int get() = res(R.drawable.past_mabar_badge, R.drawable.past_mabar_badge_wimbledon)
 

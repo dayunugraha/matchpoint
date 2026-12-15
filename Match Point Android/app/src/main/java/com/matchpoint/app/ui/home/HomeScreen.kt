@@ -330,6 +330,9 @@ private fun StatTile(icon: androidx.compose.ui.graphics.vector.ImageVector, labe
     }
 }
 
+/** Flip to false to bring back the old spinning ball (kept for comparison). */
+private const val STATIC_TENNIS_BALL = true
+
 /** Continuously spinning 3D tennis ball in an accent circle — matches the iOS session card header. */
 @Composable
 private fun SpinningTennisBall() {
@@ -344,11 +347,19 @@ private fun SpinningTennisBall() {
         modifier = Modifier.size(50.dp).clip(CircleShape).background(Theme.accent),
         contentAlignment = Alignment.Center
     ) {
-        Image(
-            painter = painterResource(LocalCourtTheme.current.spinningTennisBall),
-            contentDescription = null,
-            modifier = Modifier.size(32.dp).rotate(angle)
-        )
+        if (STATIC_TENNIS_BALL) {
+            Image(
+                painter = painterResource(LocalCourtTheme.current.staticTennisBall),
+                contentDescription = null,
+                modifier = Modifier.size(44.dp)
+            )
+        } else {
+            Image(
+                painter = painterResource(LocalCourtTheme.current.spinningTennisBall),
+                contentDescription = null,
+                modifier = Modifier.size(32.dp).rotate(angle)
+            )
+        }
     }
 }
 
@@ -560,7 +571,15 @@ private fun MatchesSection(
                     }
                     if (nextOpen) {
                         queue.forEach { draft ->
-                            Row(verticalAlignment = Alignment.CenterVertically) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(SmoothCorner(14.dp))
+                                    .background(Theme.backgroundTop.copy(alpha = 0.45f))
+                                    .border(1.dp, Theme.cardBorder, SmoothCorner(14.dp))
+                                    .padding(start = 14.dp, top = 6.dp, bottom = 6.dp, end = 6.dp)
+                            ) {
                                 Text(
                                     if (draft.hasAnyPlayers) "${draft.sideANames.joinToString(" - ")}  vs  ${draft.sideBNames.joinToString(" - ")}" else "No players yet",
                                     fontFamily = GoogleSans, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, color = Theme.textPrimary,
