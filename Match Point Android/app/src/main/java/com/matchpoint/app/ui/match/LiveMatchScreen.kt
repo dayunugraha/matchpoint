@@ -2,6 +2,13 @@ package com.matchpoint.app.ui.match
 
 import com.matchpoint.app.BuildConfig
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -18,6 +25,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import com.matchpoint.app.ui.theme.GhostButton
 import com.matchpoint.app.ui.theme.SmoothCorner
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -97,6 +105,7 @@ fun LiveMatchScreen(
     var showFinishDialog by remember { mutableStateOf(false) }
     var showScoreDialog by remember { mutableStateOf(false) }
     var showEndDialog by remember { mutableStateOf(false) }
+    var abandonFromEnd by remember { mutableStateOf(false) }
     // Only shown once the MIXIO remote's left/right/heart has been used, so touch-only users
     // don't see an always-highlighted first chip.
     var showSfxSelection by remember { mutableStateOf(false) }
@@ -253,6 +262,7 @@ fun LiveMatchScreen(
 
     Scaffold(
         containerColor = Color.Transparent,
+        contentWindowInsets = WindowInsets.statusBars.only(WindowInsetsSides.Top),
         topBar = {
             CenterAlignedTopAppBar(
                 title = { Text("Live Scoring", style = themeTitle(18.sp), color = Theme.textPrimary) },
@@ -351,20 +361,18 @@ fun LiveMatchScreen(
                     selectedIndex = if (showSfxSelection) soundFxIndex else null,
                     onPlay = { viewModel.playSoundEffect(it) }
                 )
+
             }
 
-            Column(
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(Theme.backgroundBottom)
-                    .padding(horizontal = 16.dp)
-                    .padding(top = 12.dp, bottom = 8.dp)
+                    .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 16.dp)
             ) {
-                PrimaryButton(text = "Finish match", enabled = isFinishable, onClick = { showFinishDialog = true })
-                androidx.compose.material3.TextButton(
-                    onClick = { showEndDialog = true },
-                    modifier = Modifier.align(Alignment.CenterHorizontally)
-                ) { Text("End match", fontFamily = GoogleSans, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, color = Theme.textPrimary) }
+                BottomActionButton("End match", filled = false, enabled = true, modifier = Modifier.weight(1f)) { showEndDialog = true }
+                BottomActionButton("Finish match", filled = true, enabled = isFinishable, modifier = Modifier.weight(1f)) { showFinishDialog = true }
             }
         }
     }
@@ -383,23 +391,10 @@ fun LiveMatchScreen(
     }
 
     if (showEndDialog) {
-        AlertDialog(
-            onDismissRequest = { showEndDialog = false },
-            title = { Text("End match?") },
-            text = {
-                MixioDialogInterceptor()
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    PrimaryButton(text = "Finish with final score", onClick = { showEndDialog = false; showScoreDialog = true })
-                    DangerTextButton(
-                        text = "Abandon match",
-                        modifier = Modifier.fillMaxWidth(),
-                        onClick = { showEndDialog = false; viewModel.abandon(onAbandoned) }
-                    )
-                    Text("Abandoning doesn't count it, and moves on to the next match.", fontSize = 12.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
-                }
-            },
-            confirmButton = {},
-            dismissButton = { TextButton(onClick = { showEndDialog = false }) { Text("Cancel") } }
+        EndMatchDialog(
+            onClose = { showEndDialog = false },
+            onEnterScore = { showEndDialog = false; showScoreDialog = true },
+            onAbandon = { showEndDialog = false; abandonFromEnd = true; showAbandonDialog = true }
         )
     }
 
@@ -417,14 +412,14 @@ fun LiveMatchScreen(
 
     if (showAbandonDialog) {
         AlertDialog(
-            onDismissRequest = { showAbandonDialog = false },
+            onDismissRequest = { showAbandonDialog = false; abandonFromEnd = false },
             title = { Text("Abandon this match?") },
             text = {
                 MixioDialogInterceptor()
                 Text("This match won't count toward the leaderboard, wins, or losses. The next match in the queue will move up to Live Match.")
             },
-            confirmButton = { TextButton(onClick = { showAbandonDialog = false; viewModel.abandon(onAbandoned) }) { Text("Abandon Match", color = Theme.danger) } },
-            dismissButton = { TextButton(onClick = { showAbandonDialog = false }) { Text("Keep Playing") } }
+            confirmButton = { TextButton(onClick = { showAbandonDialog = false; abandonFromEnd = false; viewModel.abandon(onAbandoned) }) { Text("Abandon Match", color = Theme.danger) } },
+            dismissButton = { TextButton(onClick = { showAbandonDialog = false; if (abandonFromEnd) showEndDialog = true; abandonFromEnd = false }) { Text(if (abandonFromEnd) "Cancel" else "Keep Playing") } }
         )
     }
 }
@@ -594,3 +589,64 @@ private fun MatchState.toWatchEvent() = WatchEvent.ScoreUpdate(
     gamesA, gamesB, gameDisplay.pointsA, gameDisplay.pointsB,
     (outcome as? MatchOutcome.Completed)?.winner
 )
+
+/** "End match" choices: enter the final score, abandon, or close. Spec: match-point-end-match-dialog-spec.md. */
+@Composable
+private fun EndMatchDialog(onClose: () -> Unit, onEnterScore: () -> Unit, onAbandon: () -> Unit) {
+    androidx.compose.ui.window.Dialog(
+        onDismissRequest = onClose,
+        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        MixioDialogInterceptor()
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 24.dp)
+                .clip(RoundedCornerShape(28.dp))
+                .background(Color(0xFF29282F))
+                .padding(24.dp)
+        ) {
+            Box(Modifier.fillMaxWidth()) {
+                IconButton(onClick = onClose, modifier = Modifier.align(Alignment.CenterEnd).size(24.dp)) {
+                    Icon(Icons.Default.Close, contentDescription = "Close", tint = Color(0xFFC6C5CE))
+                }
+            }
+            Image(
+                painter = painterResource(R.drawable.end_match_illustration),
+                contentDescription = null,
+                modifier = Modifier.height(140.dp)
+            )
+            Spacer(Modifier.height(12.dp))
+            Text("End this match?", fontSize = 28.sp, fontWeight = FontWeight.SemiBold, color = Color.White, textAlign = TextAlign.Center)
+            Spacer(Modifier.height(12.dp))
+            Text(
+                "Enter the final score or abandon this match without recording a result.",
+                fontSize = 14.sp, color = Color(0xFFC6C5CE), textAlign = TextAlign.Center
+            )
+            Spacer(Modifier.height(20.dp))
+            PrimaryButton(text = "Enter final score", onClick = onEnterScore)
+            Spacer(Modifier.height(8.dp))
+            DangerTextButton(text = "Abandon match", modifier = Modifier.fillMaxWidth(), onClick = onAbandon)
+        }
+    }
+}
+
+/** Same-size pair for the sticky bottom bar (Ghost/Primary differ slightly in height and type size). */
+@Composable
+private fun BottomActionButton(text: String, filled: Boolean, enabled: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    val shape = SmoothCorner(14.dp)
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = modifier
+            .height(52.dp)
+            .clip(shape)
+            .then(
+                if (filled) Modifier.background(if (enabled) Theme.accent else Theme.accent.copy(alpha = 0.35f))
+                else Modifier.border(1.5.dp, Theme.cardBorder, shape)
+            )
+            .clickable(enabled = enabled, onClick = onClick)
+    ) {
+        Text(text, style = themeTitle(16.sp), color = if (filled) Theme.accentText else Theme.textPrimary)
+    }
+}
