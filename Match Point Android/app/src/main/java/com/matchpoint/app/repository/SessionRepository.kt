@@ -37,6 +37,8 @@ import java.util.UUID
  */
 /** How many draft rounds Generate / Re-generate lays out. Only the next one is shown, so a long queue keeps "next" always ready. */
 const val DRAFT_ROUNDS = 30
+private const val NO_END_TIME_MS = 12 * 3600_000L
+private const val LIVE_GRACE_MS = 2 * 3600_000L
 
 class SessionRepository(private val db: AppDatabase) {
 
@@ -209,12 +211,20 @@ class SessionRepository(private val db: AppDatabase) {
         return true
     }
 
-    /** Auto-ends an ACTIVE session whose end time has passed, once no match is live. */
+    /**
+     * Auto-ends an ACTIVE session once its end time has passed (no end time set: 12h after it was
+     * created). A match still live is given [LIVE_GRACE_MS] to finish; after that it is assumed
+     * forgotten and abandoned, so a host who closed the app without ending the mabar finds a clean slate.
+     */
     suspend fun endSessionIfDue(now: Long = System.currentTimeMillis()) {
         val session = sessionDao.getActive() ?: return
-        val end = session.endTime ?: return
+        val end = session.endTime ?: (session.createdAt + NO_END_TIME_MS)
         if (now < end) return
-        if (matchDao.getForSession(session.id).any { it.status == MatchStatus.LIVE }) return
+        val live = matchDao.getForSession(session.id).filter { it.status == MatchStatus.LIVE }
+        if (live.isNotEmpty()) {
+            if (now < end + LIVE_GRACE_MS) return
+            live.forEach { abandonMatch(it) }
+        }
         sessionDao.update(session.copy(status = SessionStatus.ENDED))
     }
 
