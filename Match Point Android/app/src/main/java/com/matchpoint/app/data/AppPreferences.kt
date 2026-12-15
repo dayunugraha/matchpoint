@@ -20,6 +20,19 @@ class AppPreferences(context: Context) {
     private val _announcerEnabled = MutableStateFlow(prefs.getBoolean(KEY_ANNOUNCER, true))
     val announcerEnabled: StateFlow<Boolean> = _announcerEnabled
 
+    /** Name/email entered on the welcome screen (editable in Settings). Null when never stored. */
+    private val _userName = MutableStateFlow(prefs.getString(KEY_USER_NAME, null)?.takeIf { it.isNotBlank() })
+    val userName: StateFlow<String?> = _userName
+    private val _userEmail = MutableStateFlow(prefs.getString(KEY_USER_EMAIL, null)?.takeIf { it.isNotBlank() })
+    val userEmail: StateFlow<String?> = _userEmail
+
+    fun setUserProfile(name: String, email: String?) {
+        val n = name.trim(); val m = email?.trim()?.takeIf { it.isNotEmpty() }
+        prefs.edit().putString(KEY_USER_NAME, n).putString(KEY_USER_EMAIL, m).apply()
+        _userName.value = n.takeIf { it.isNotEmpty() }
+        _userEmail.value = m
+    }
+
     private val _courtTheme = MutableStateFlow(readCourtTheme())
     val courtTheme: StateFlow<CourtTheme> = _courtTheme
 
@@ -61,6 +74,8 @@ class AppPreferences(context: Context) {
         private const val KEY_DEUCE = "default_deuce_advantage_enabled"
         private const val KEY_DEUCE_MODE = "default_deuce_mode"
         private const val KEY_ANNOUNCER = "announcer_enabled"
+        private const val KEY_USER_NAME = "user_name"
+        private const val KEY_USER_EMAIL = "user_email"
         private const val KEY_COURT_THEME = "selected_theme"
     }
 }

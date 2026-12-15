@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
@@ -164,7 +165,8 @@ private fun SearchField(query: String, onQueryChange: (String) -> Unit) {
             .padding(top = 8.dp, bottom = 12.dp)
             .clip(SmoothCorner(10.dp))
             .background(Theme.fieldFill)
-            .padding(horizontal = 12.dp, vertical = 10.dp)
+            .height(44.dp)
+            .padding(horizontal = 12.dp)
     ) {
         Icon(Icons.Default.Search, contentDescription = null, tint = Theme.fieldText.copy(alpha = 0.6f), modifier = Modifier.size(18.dp))
         androidx.compose.foundation.layout.Spacer(Modifier.padding(start = 4.dp))

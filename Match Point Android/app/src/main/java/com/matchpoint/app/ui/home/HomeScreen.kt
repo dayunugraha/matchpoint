@@ -107,6 +107,7 @@ fun HomeScreen(
 ) {
     val viewModel: HomeViewModel = viewModel(factory = HomeViewModel.Factory(repository, preferences))
     val state by viewModel.uiState.collectAsState()
+    val userName by preferences.userName.collectAsState()
 
     // After a match finishes there's no draft left; set up the next (empty) one right away
     // instead of asking the user to.
@@ -139,7 +140,7 @@ fun HomeScreen(
     ) { snackbarPadding ->
     Column(modifier = Modifier.fillMaxSize().padding(snackbarPadding).padding(horizontal = 16.dp)) {
         if (session == null) {
-            HomeHeader()
+            HomeHeader(userName)
             Box(modifier = Modifier.fillMaxSize()) {
                 Column(modifier = Modifier.fillMaxSize()) {
                     androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
@@ -158,7 +159,7 @@ fun HomeScreen(
             }
         } else {
             LazyColumn(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                item { HomeHeader() }
+                item { HomeHeader(userName) }
                 item {
                     Column(
                         modifier = Modifier
@@ -284,27 +285,29 @@ fun HomeScreen(
 }
 
 @Composable
-private fun HomeHeader() {
+private fun HomeHeader(userName: String?) {
     Column(modifier = Modifier.padding(top = 24.dp, bottom = 4.dp)) {
         Image(
             painter = painterResource(LocalCourtTheme.current.logoImage),
             contentDescription = "Match Point",
             modifier = Modifier.heightIn(max = 46.dp).padding(bottom = 8.dp)
         )
-        Text(greetingTitle(), style = themeTitle(30.sp), color = Theme.textPrimary)
+        Text(greetingTitle(userName), style = themeTitle(30.sp), color = Theme.textPrimary)
         Text("Time to hit the court.", fontFamily = GoogleSans, fontSize = 14.sp, color = Theme.textSecondary, modifier = Modifier.padding(top = 2.dp))
     }
 }
 
-/** "Good morning/afternoon/evening, Dayu." — same hour thresholds as the iOS app's HomeView. */
-private fun greetingTitle(): String {
+/** "Good morning/afternoon/evening, <name>." — same hour thresholds as the iOS app's HomeView. */
+private fun greetingTitle(name: String?): String {
     val hour = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
     val salutation = when (hour) {
         in 5..11 -> "Good morning"
         in 12..17 -> "Good afternoon"
         else -> "Good evening"
     }
-    return "$salutation, Dayu."
+    // Installs that registered before the name was stored fall back to the owner's name in the personal edition.
+    val who = name ?: if (com.matchpoint.app.BuildConfig.PERSONAL_FEATURES) "Dayu" else null
+    return if (who != null) "$salutation, $who." else "$salutation."
 }
 
 @Composable
@@ -559,14 +562,14 @@ private fun MatchesSection(
 
                 if (queue.isNotEmpty()) {
                     Row(
-                        modifier = Modifier.fillMaxWidth().clip(SmoothCorner(8.dp)).clickable { nextOpen = !nextOpen }.padding(vertical = 4.dp),
+                        modifier = Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 8.dp).clip(SmoothCorner(8.dp)).clickable { nextOpen = !nextOpen }.padding(vertical = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.Center
                     ) {
-                        Text("See next match", fontFamily = GoogleSans, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, color = Theme.textSecondary)
+                        Text("Next match", style = themeTitle(16.sp), color = Theme.textPrimary)
                         Icon(
                             if (nextOpen) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
-                            contentDescription = null, tint = Theme.textSecondary, modifier = Modifier.size(20.dp)
+                            contentDescription = null, tint = Theme.textPrimary, modifier = Modifier.size(20.dp)
                         )
                     }
                     if (nextOpen) {

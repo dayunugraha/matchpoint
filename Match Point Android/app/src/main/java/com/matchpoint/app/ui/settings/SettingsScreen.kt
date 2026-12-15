@@ -68,11 +68,19 @@ import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SettingsScreen(preferences: AppPreferences, backupService: BackupService, wearEngineManager: WearEngineManager) {
+fun SettingsScreen(
+    preferences: AppPreferences,
+    backupService: BackupService,
+    wearEngineManager: WearEngineManager,
+    registrationRepository: com.matchpoint.app.backend.RegistrationRepository
+) {
     val defaultType by preferences.defaultMatchType.collectAsState()
     val defaultDeuce by preferences.defaultDeuceMode.collectAsState()
     val announcerEnabled by preferences.announcerEnabled.collectAsState()
     val courtTheme by preferences.courtTheme.collectAsState()
+    val userName by preferences.userName.collectAsState()
+    val userEmail by preferences.userEmail.collectAsState()
+    var showProfileDialog by remember { mutableStateOf(false) }
     val wearConnectionState by wearEngineManager.connectionState.collectAsState()
 
     val context = LocalContext.current
@@ -146,6 +154,37 @@ fun SettingsScreen(preferences: AppPreferences, backupService: BackupService, we
         )
     }
 
+    if (showProfileDialog) {
+        var nameField by remember { mutableStateOf(userName ?: "") }
+        var emailField by remember { mutableStateOf(userEmail ?: "") }
+        AlertDialog(
+            onDismissRequest = { showProfileDialog = false },
+            title = { Text("Edit profile") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    androidx.compose.material3.OutlinedTextField(
+                        value = nameField, onValueChange = { nameField = it }, singleLine = true, label = { Text("Name") },
+                        keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(capitalization = androidx.compose.ui.text.input.KeyboardCapitalization.Words)
+                    )
+                    androidx.compose.material3.OutlinedTextField(
+                        value = emailField, onValueChange = { emailField = it }, singleLine = true, label = { Text("Email (optional)") },
+                        keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Email)
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = nameField.isNotBlank(),
+                    onClick = {
+                        showProfileDialog = false
+                        scope.launch { registrationRepository.updateProfile(nameField, emailField) }
+                    }
+                ) { Text("Save") }
+            },
+            dismissButton = { TextButton(onClick = { showProfileDialog = false }) { Text("Cancel") } }
+        )
+    }
+
     Scaffold(
         containerColor = Color.Transparent,
         contentWindowInsets = WindowInsets.statusBars.only(WindowInsetsSides.Top),
@@ -157,6 +196,22 @@ fun SettingsScreen(preferences: AppPreferences, backupService: BackupService, we
         }
     ) { padding ->
         Column(modifier = Modifier.fillMaxSize().padding(padding).padding(16.dp).verticalScroll(rememberScrollState())) {
+            Text("PROFILE", fontFamily = GoogleSans, fontWeight = FontWeight.Bold, fontSize = 12.sp, color = Theme.textSecondary, modifier = Modifier.padding(bottom = 8.dp))
+            GlassCard(modifier = Modifier.fillMaxWidth()) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().clickable { showProfileDialog = true },
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(userName ?: "Add your name", fontFamily = GoogleSans, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, color = Theme.textPrimary)
+                        Text(userEmail ?: "No email", fontFamily = GoogleSans, fontSize = 12.sp, color = Theme.textSecondary, modifier = Modifier.padding(top = 4.dp))
+                    }
+                    Icon(Icons.Filled.ChevronRight, contentDescription = "Edit profile", tint = Theme.textSecondary)
+                }
+            }
+            androidx.compose.foundation.layout.Spacer(Modifier.padding(top = 20.dp))
+
             Text("APPEARANCE", fontFamily = GoogleSans, fontWeight = FontWeight.Bold, fontSize = 12.sp, color = Theme.textSecondary, modifier = Modifier.padding(bottom = 8.dp))
             GlassCard(modifier = Modifier.fillMaxWidth()) {
                 Text("Court Theme", fontFamily = GoogleSans, fontSize = 14.sp, color = Theme.textPrimary, modifier = Modifier.padding(bottom = 8.dp))
@@ -167,13 +222,7 @@ fun SettingsScreen(preferences: AppPreferences, backupService: BackupService, we
                     onSelect = { preferences.setCourtTheme(it) }
                 )
             }
-            Text(
-                "${courtTheme.displayName} — ${courtTheme.subtitle}.",
-                fontFamily = GoogleSans,
-                fontSize = 12.sp,
-                color = Theme.textSecondary,
-                modifier = Modifier.padding(top = 8.dp, bottom = 20.dp)
-            )
+            androidx.compose.foundation.layout.Spacer(Modifier.padding(top = 20.dp))
 
             Text("AUDIO & ANNOUNCER", fontFamily = GoogleSans, fontWeight = FontWeight.Bold, fontSize = 12.sp, color = Theme.textSecondary, modifier = Modifier.padding(bottom = 8.dp))
             GlassCard(modifier = Modifier.fillMaxWidth()) {
@@ -229,13 +278,6 @@ fun SettingsScreen(preferences: AppPreferences, backupService: BackupService, we
                 Text("AT 40-40", fontFamily = GoogleSans, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, fontSize = 11.sp, color = Theme.textSecondary, modifier = Modifier.padding(bottom = 4.dp))
                 com.matchpoint.app.ui.common.DeuceModePicker(selected = defaultDeuce, onSelect = { preferences.setDefaultDeuceMode(it) })
             }
-            Text(
-                "Defaults only pre-fill new matches — they don't lock the configuration.",
-                fontFamily = GoogleSans,
-                fontSize = 12.sp,
-                color = Theme.textSecondary,
-                modifier = Modifier.padding(top = 8.dp)
-            )
             if (BuildConfig.PERSONAL_FEATURES) {
                 Text("BACKUP & RESTORE", fontFamily = GoogleSans, fontWeight = FontWeight.Bold, fontSize = 12.sp, color = Theme.textSecondary, modifier = Modifier.padding(top = 20.dp, bottom = 8.dp))
                 GlassCard(modifier = Modifier.fillMaxWidth()) {

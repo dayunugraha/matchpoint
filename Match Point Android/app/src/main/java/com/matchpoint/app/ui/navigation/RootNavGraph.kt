@@ -56,7 +56,8 @@ fun RootNavGraph(
     repository: SessionRepository,
     preferences: AppPreferences,
     backupService: BackupService,
-    wearEngineManager: WearEngineManager
+    wearEngineManager: WearEngineManager,
+    registrationRepository: com.matchpoint.app.backend.RegistrationRepository
 ) {
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
@@ -145,7 +146,7 @@ fun RootNavGraph(
                 ) }
             }
             composable(Routes.SETTINGS) {
-                Box(tabModifier) { SettingsScreen(preferences = preferences, backupService = backupService, wearEngineManager = wearEngineManager) }
+                Box(tabModifier) { SettingsScreen(preferences = preferences, backupService = backupService, wearEngineManager = wearEngineManager, registrationRepository = registrationRepository) }
             }
             composable(
                 route = Routes.LIVE_MATCH,

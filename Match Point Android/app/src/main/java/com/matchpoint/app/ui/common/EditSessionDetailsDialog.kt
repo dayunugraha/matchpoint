@@ -1,5 +1,6 @@
 package com.matchpoint.app.ui.common
 
+import androidx.compose.ui.Alignment
 import android.app.DatePickerDialog
 import android.app.TimePickerDialog
 import androidx.compose.foundation.background
@@ -105,11 +106,13 @@ fun EditSessionDetailsDialog(
 @Composable
 private fun ThemedField(value: String, onValueChange: (String) -> Unit, placeholder: String) {
     Box(
+        contentAlignment = Alignment.CenterStart,
         modifier = Modifier
             .fillMaxWidth()
             .clip(SmoothCorner(10.dp))
             .background(Theme.fieldFill)
-            .padding(horizontal = 12.dp, vertical = 10.dp)
+            .height(44.dp)
+            .padding(horizontal = 12.dp)
     ) {
         if (value.isEmpty()) {
             Text(placeholder, fontFamily = GoogleSans, fontSize = 14.sp, color = Theme.fieldText.copy(alpha = 0.45f))

@@ -1,6 +1,23 @@
 package com.matchpoint.app.ui.registration
 
 import androidx.compose.foundation.background
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.remember
+import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import com.matchpoint.app.ui.theme.LocalCourtTheme
+import androidx.compose.ui.res.painterResource
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -29,7 +46,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.matchpoint.app.backend.RegistrationRepository
 import com.matchpoint.app.ui.theme.GhostButton
-import com.matchpoint.app.ui.theme.GlassCard
 import com.matchpoint.app.ui.theme.GoogleSans
 import com.matchpoint.app.ui.theme.PrimaryButton
 import com.matchpoint.app.ui.theme.SmoothCorner
@@ -50,7 +66,7 @@ fun RegistrationScreen(viewModel: RegistrationViewModel) {
     var email by rememberSaveable { mutableStateOf("") }
 
     ThemedScreenBackground {
-        Box(modifier = Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
+        Box(modifier = Modifier.fillMaxSize().statusBarsPadding().padding(24.dp), contentAlignment = Alignment.Center) {
             when {
                 state.isCheckingAuth -> {
                     CircularProgressIndicator(color = Theme.accent)
@@ -69,7 +85,20 @@ fun RegistrationScreen(viewModel: RegistrationViewModel) {
                     }
                 }
                 else -> {
-                    Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(20.dp)) {
+                    Column(
+                        modifier = Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(20.dp)
+                    ) {
+                        Image(
+                            painter = painterResource(LocalCourtTheme.current.logoImage),
+                            contentDescription = "Match Point",
+                            modifier = Modifier.heightIn(max = 46.dp).align(Alignment.CenterHorizontally)
+                        )
+                        Image(
+                            painter = painterResource(com.matchpoint.app.R.drawable.welcome_illustration),
+                            contentDescription = null,
+                            modifier = Modifier.fillMaxWidth().heightIn(max = 300.dp)
+                        )
                         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Text("Welcome to Match Point", style = themeTitle(24.sp), color = Theme.textPrimary)
                             Text(
@@ -80,7 +109,7 @@ fun RegistrationScreen(viewModel: RegistrationViewModel) {
                             )
                         }
 
-                        GlassCard(modifier = Modifier.fillMaxWidth()) {
+                        Column(modifier = Modifier.fillMaxWidth()) {
                             Text("Name", fontFamily = GoogleSans, fontSize = 12.sp, color = Theme.textSecondary)
                             RegistrationField(
                                 value = name,
@@ -117,6 +146,7 @@ fun RegistrationScreen(viewModel: RegistrationViewModel) {
 
 /** Same light "themed text field" fill used across the app's forms (see SelectPlayersScreen's
  * ThemedField) — readable against the dark court background. */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 private fun RegistrationField(
     value: String,
@@ -126,12 +156,25 @@ private fun RegistrationField(
     keyboardType: KeyboardType = KeyboardType.Text,
     capitalization: KeyboardCapitalization = KeyboardCapitalization.None
 ) {
+    val requester = remember { BringIntoViewRequester() }
+    val scope = rememberCoroutineScope()
     Box(
+        contentAlignment = Alignment.CenterStart,
         modifier = modifier
+            .bringIntoViewRequester(requester)
+            .onFocusChanged {
+                // Wait for the keyboard to finish opening, then scroll the field (plus some room
+                // below it) above the keyboard.
+                if (it.isFocused) scope.launch {
+                    delay(350)
+                    requester.bringIntoView(Rect(0f, 0f, 1f, 160f))
+                }
+            }
             .fillMaxWidth()
             .clip(SmoothCorner(10.dp))
             .background(Theme.fieldFill)
-            .padding(horizontal = 12.dp, vertical = 10.dp)
+            .height(44.dp)
+            .padding(horizontal = 12.dp)
     ) {
         if (value.isEmpty()) {
             Text(placeholder, fontFamily = GoogleSans, fontSize = 14.sp, color = Theme.fieldText.copy(alpha = 0.45f))

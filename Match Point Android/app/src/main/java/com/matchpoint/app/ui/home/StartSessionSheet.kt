@@ -105,7 +105,7 @@ fun StartSessionSheet(viewModel: HomeViewModel, onDismiss: () -> Unit, onCreated
             onToggle = { id -> selectedPlayers = if (id in selectedPlayers) selectedPlayers - id else selectedPlayers + id },
             onAddNew = { n -> viewModel.addRosterPlayer(n) { id -> selectedPlayers = selectedPlayers + id } },
             onBack = { step = 0 },
-            canCreate = draftSessionId != null,
+            canCreate = draftSessionId != null && selectedPlayers.size >= (if (matchType == com.matchpoint.app.domain.MatchType.SINGLES) 2 else 4),
             onCreate = {
                 val id = draftSessionId ?: return@PlayerPickerStep
                 val endTime = startTimeMillis?.let { it + (durationHours * 3600_000).toLong() }
@@ -327,11 +327,13 @@ private fun SectionLabel(text: String) {
 @Composable
 private fun ThemedField(value: String, onValueChange: (String) -> Unit, placeholder: String, textAlign: TextAlign = TextAlign.Start) {
     Box(
+        contentAlignment = Alignment.CenterStart,
         modifier = Modifier
             .fillMaxWidth()
             .clip(SmoothCorner(10.dp))
             .background(Theme.fieldFill)
-            .padding(horizontal = 12.dp, vertical = 12.dp)
+            .height(44.dp)
+            .padding(horizontal = 12.dp)
     ) {
         if (value.isEmpty()) {
             Text(placeholder, fontFamily = GoogleSans, fontSize = 14.sp, color = Theme.fieldText.copy(alpha = 0.45f))

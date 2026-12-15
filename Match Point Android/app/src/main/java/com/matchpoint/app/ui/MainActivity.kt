@@ -10,6 +10,15 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.ExperimentalAnimationApi
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
@@ -77,17 +86,30 @@ class MainActivity : ComponentActivity() {
 
                 ThemedScreenBackground {
                     Box(modifier = Modifier.fillMaxSize()) {
-                        if (isRegistered) {
-                            RootNavGraph(
-                                repository = container.repository,
-                                preferences = container.preferences,
-                                backupService = container.backupService,
-                                wearEngineManager = container.wearEngineManager
-                            )
-                        } else {
-                            val registrationViewModel: RegistrationViewModel =
-                                viewModel(factory = RegistrationViewModel.Factory(container.registrationRepository))
-                            RegistrationScreen(viewModel = registrationViewModel)
+                        // Welcome recedes while Home rises in, same feel as the live-match transition.
+                        AnimatedContent(
+                            targetState = isRegistered,
+                            transitionSpec = {
+                                (fadeIn(tween(450, delayMillis = 120)) +
+                                    scaleIn(initialScale = 0.94f, animationSpec = tween(550, easing = FastOutSlowInEasing)) +
+                                    slideInVertically(tween(550, easing = FastOutSlowInEasing)) { it / 14 }) togetherWith
+                                    (fadeOut(tween(300)) + scaleOut(targetScale = 1.04f, animationSpec = tween(350)))
+                            },
+                            label = "registration"
+                        ) { registered ->
+                            if (registered) {
+                                RootNavGraph(
+                                    repository = container.repository,
+                                    preferences = container.preferences,
+                                    backupService = container.backupService,
+                                    wearEngineManager = container.wearEngineManager,
+                                    registrationRepository = container.registrationRepository
+                                )
+                            } else {
+                                val registrationViewModel: RegistrationViewModel =
+                                    viewModel(factory = RegistrationViewModel.Factory(container.registrationRepository))
+                                RegistrationScreen(viewModel = registrationViewModel)
+                            }
                         }
                         SplashOverlay()
                     }

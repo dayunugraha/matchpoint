@@ -21,7 +21,8 @@ import kotlinx.serialization.Serializable
 class RegistrationRepository(
     context: Context,
     private val backend: SupabaseBackend,
-    private val installationTracker: InstallationTracker
+    private val installationTracker: InstallationTracker,
+    private val preferences: com.matchpoint.app.data.AppPreferences
 ) {
     private val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
@@ -43,11 +44,29 @@ class RegistrationRepository(
             val installed = installationTracker.recordInstallation(userId)
             if (installed) {
                 prefs.edit().putBoolean(KEY_COMPLETED, true).apply()
+                preferences.setUserProfile(name, email)
                 _isRegistered.value = true
             }
             installed
         } catch (e: Exception) {
             Log.w(TAG, "Registration failed", e)
+            false
+        }
+    }
+
+    /**
+     * Edits the name/email shown in the app (saved locally first, so the greeting updates at once)
+     * and syncs them to the `users` row on a best-effort basis; returns false if only the local
+     * save went through.
+     */
+    suspend fun updateProfile(name: String, email: String?): Boolean {
+        preferences.setUserProfile(name, email)
+        return try {
+            val userId = ensureAuthenticated() ?: return false
+            backend.client.postgrest.from("users").upsert(UserUpsert(id = userId, name = name.trim(), email = email?.trim()?.takeIf { it.isNotEmpty() }))
+            true
+        } catch (e: Exception) {
+            Log.w(TAG, "Profile sync failed", e)
             false
         }
     }

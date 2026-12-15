@@ -300,7 +300,7 @@ fun LiveMatchScreen(
                             .padding(horizontal = 12.dp, vertical = 6.dp)
                     ) {
                         Image(
-                            painter = painterResource(LocalCourtTheme.current.spinningTennisBall),
+                            painter = painterResource(LocalCourtTheme.current.staticTennisBall),
                             contentDescription = null,
                             modifier = Modifier.size(18.dp)
                         )
@@ -594,12 +594,12 @@ private fun EndMatchDialog(onClose: () -> Unit, onEnterScore: () -> Unit, onAban
     ) {
         MixioDialogInterceptor()
         Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
+            horizontalAlignment = Alignment.Start,
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 24.dp)
                 .clip(RoundedCornerShape(28.dp))
-                .background(Color(0xFF29282F))
+                .background(androidx.compose.ui.graphics.lerp(Theme.backgroundBottom, Color.White, 0.1f))
                 .padding(24.dp)
         ) {
             Box(Modifier.fillMaxWidth()) {
@@ -610,26 +610,28 @@ private fun EndMatchDialog(onClose: () -> Unit, onEnterScore: () -> Unit, onAban
             Image(
                 painter = painterResource(R.drawable.end_match_illustration),
                 contentDescription = null,
-                modifier = Modifier.height(140.dp)
+                contentScale = androidx.compose.ui.layout.ContentScale.FillWidth,
+                modifier = Modifier.fillMaxWidth()
             )
             Spacer(Modifier.height(12.dp))
-            Text("End this match?", fontSize = 28.sp, fontWeight = FontWeight.SemiBold, color = Color.White, textAlign = TextAlign.Center)
+            Text("End this match?", fontSize = 28.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
             Spacer(Modifier.height(12.dp))
             Text(
                 "Enter the final score or abandon this match without recording a result.",
-                fontSize = 14.sp, color = Color(0xFFC6C5CE), textAlign = TextAlign.Center
+                fontSize = 14.sp, color = Color(0xFFC6C5CE)
             )
             Spacer(Modifier.height(20.dp))
-            PrimaryButton(text = "Enter final score", onClick = onEnterScore)
-            Spacer(Modifier.height(8.dp))
-            DangerTextButton(text = "Abandon match", modifier = Modifier.fillMaxWidth(), onClick = onAbandon)
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
+                BottomActionButton("Abandon match", filled = false, enabled = true, danger = true, modifier = Modifier.weight(1f), onClick = onAbandon)
+                BottomActionButton("Enter final score", filled = true, enabled = true, modifier = Modifier.weight(1f), onClick = onEnterScore)
+            }
         }
     }
 }
 
 /** Same-size pair for the sticky bottom bar (Ghost/Primary differ slightly in height and type size). */
 @Composable
-private fun BottomActionButton(text: String, filled: Boolean, enabled: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
+private fun BottomActionButton(text: String, filled: Boolean, enabled: Boolean, modifier: Modifier = Modifier, danger: Boolean = false, onClick: () -> Unit) {
     val shape = SmoothCorner(14.dp)
     Box(
         contentAlignment = Alignment.Center,
@@ -638,10 +640,10 @@ private fun BottomActionButton(text: String, filled: Boolean, enabled: Boolean, 
             .clip(shape)
             .then(
                 if (filled) Modifier.background(if (enabled) Theme.accent else Theme.accent.copy(alpha = 0.35f))
-                else Modifier.border(1.5.dp, Theme.cardBorder, shape)
+                else Modifier.border(1.5.dp, if (danger) Theme.danger else Theme.cardBorder, shape)
             )
             .clickable(enabled = enabled, onClick = onClick)
     ) {
-        Text(text, style = themeTitle(16.sp), color = if (filled) Theme.accentText else Theme.textPrimary)
+        Text(text, style = themeTitle(16.sp), color = if (filled) Theme.accentText else if (danger) Theme.danger else Theme.textPrimary)
     }
 }

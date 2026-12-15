@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import com.matchpoint.app.ui.theme.SmoothCorner
@@ -179,10 +180,12 @@ fun SessionRosterScreen(
 @Composable
 private fun ThemedField(value: String, onValueChange: (String) -> Unit, placeholder: String, modifier: Modifier = Modifier) {
     Box(
+        contentAlignment = Alignment.CenterStart,
         modifier = modifier
             .clip(SmoothCorner(10.dp))
             .background(Theme.fieldFill)
-            .padding(horizontal = 12.dp, vertical = 10.dp)
+            .height(44.dp)
+            .padding(horizontal = 12.dp)
     ) {
         if (value.isEmpty()) {
             Text(placeholder, fontFamily = GoogleSans, fontSize = 14.sp, color = Theme.fieldText.copy(alpha = 0.45f))

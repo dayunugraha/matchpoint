@@ -26,7 +26,7 @@ class AppContainer(context: Context) {
     // and MainActivity's post-registration "touch" effect, never per-screen.
     val supabaseBackend: SupabaseBackend = SupabaseBackend()
     val installationTracker: InstallationTracker = InstallationTracker(context, supabaseBackend)
-    val registrationRepository: RegistrationRepository = RegistrationRepository(context, supabaseBackend, installationTracker)
+    val registrationRepository: RegistrationRepository = RegistrationRepository(context, supabaseBackend, installationTracker, preferences)
     val releaseRepository: ReleaseRepository = ReleaseRepository(supabaseBackend)
 
     init {
