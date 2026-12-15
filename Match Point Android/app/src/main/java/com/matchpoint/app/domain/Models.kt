@@ -14,7 +14,7 @@ data class MatchConfig(
     val sideAPlayers: List<PlayerRef>,
     val sideBPlayers: List<PlayerRef>,
     val firstToGames: Int,
-    val deuceAdvantageEnabled: Boolean,
+    val deuceMode: DeuceMode,
     val startingServerPlayerId: UUID?,
     val manualServerOverridePlayerId: UUID? = null,
     val manualServerOverrideGameIndex: Int? = null
@@ -29,7 +29,8 @@ data class GameDisplay(
     val pointsA: PointDisplay,
     val pointsB: PointDisplay,
     val isDeuce: Boolean,
-    val advantageSide: Side?
+    val advantageSide: Side?,
+    val note: DeuceNote? = null
 )
 
 data class MatchState(

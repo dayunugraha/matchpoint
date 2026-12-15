@@ -5,6 +5,9 @@ import com.matchpoint.app.data.MatchEntity
 import com.matchpoint.app.data.MatchParticipantEntity
 import com.matchpoint.app.data.PlayerEntity
 import com.matchpoint.app.data.SessionEntity
+import com.matchpoint.app.data.deuceMode
+import com.matchpoint.app.data.withDeuceMode
+import com.matchpoint.app.domain.DeuceMode
 import com.matchpoint.app.data.SessionPlayerEntity
 import com.matchpoint.app.domain.EligiblePlayer
 import com.matchpoint.app.domain.MatchConfig
@@ -22,6 +25,8 @@ import com.matchpoint.app.domain.Side
 import com.matchpoint.app.domain.TennisScoringEngine
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.util.UUID
@@ -30,6 +35,9 @@ import java.util.UUID
  * The only place allowed to mutate persisted state — UI/ViewModels never
  * write to Room directly, mirroring the iOS `SessionService`.
  */
+/** How many draft rounds Generate / Re-generate lays out. Only the next one is shown, so a long queue keeps "next" always ready. */
+const val DRAFT_ROUNDS = 30
+
 class SessionRepository(private val db: AppDatabase) {
 
     private val playerDao = db.playerDao()
@@ -162,6 +170,54 @@ class SessionRepository(private val db: AppDatabase) {
 
     suspend fun unregisterPlayer(sessionPlayer: SessionPlayerEntity) = sessionPlayerDao.delete(sessionPlayer)
 
+    /** Player ids that have a live or completed match in the session — they've played, so they can't be removed. */
+    fun observeLockedPlayerIds(sessionId: UUID): Flow<Set<UUID>> =
+        matchDao.observeForSession(sessionId).flatMapLatest { matches ->
+            val played = matches.filter { it.status == MatchStatus.LIVE || it.status == MatchStatus.COMPLETED }
+            if (played.isEmpty()) flowOf(emptySet())
+            else combine(played.map { participantDao.observeForMatch(it.id) }) { lists ->
+                lists.flatMap { l -> l.map { it.playerId } }.toSet()
+            }
+        }
+
+    /** Draft matches the player is currently slotted into — removing them empties these. */
+    suspend fun draftMatchesWithPlayer(sessionId: UUID, playerId: UUID): List<MatchEntity> =
+        matchDao.getForSession(sessionId).filter { m ->
+            m.status == MatchStatus.DRAFT && participantDao.getForMatch(m.id).any { it.playerId == playerId }
+        }
+
+    /**
+     * Removes a player from the session if they haven't played (no live/completed match, no
+     * recorded matches). Any draft matches they were in lose all participants (their partners
+     * go back to ready), so the host re-generates them. Returns false if the player is locked.
+     */
+    suspend fun removeFromSession(sessionPlayer: SessionPlayerEntity): Boolean {
+        if (sessionPlayer.matchesPlayed > 0) return false
+        val sessionId = sessionPlayer.sessionId
+        val matches = matchDao.getForSession(sessionId)
+        val inPlayedMatch = matches.any { m ->
+            (m.status == MatchStatus.LIVE || m.status == MatchStatus.COMPLETED) &&
+                participantDao.getForMatch(m.id).any { it.playerId == sessionPlayer.playerId }
+        }
+        if (inPlayedMatch) return false
+        db.withTransaction {
+            for (m in draftMatchesWithPlayer(sessionId, sessionPlayer.playerId)) {
+                participantDao.deleteForMatch(m.id)
+            }
+            sessionPlayerDao.delete(sessionPlayer)
+        }
+        return true
+    }
+
+    /** Auto-ends an ACTIVE session whose end time has passed, once no match is live. */
+    suspend fun endSessionIfDue(now: Long = System.currentTimeMillis()) {
+        val session = sessionDao.getActive() ?: return
+        val end = session.endTime ?: return
+        if (now < end) return
+        if (matchDao.getForSession(session.id).any { it.status == MatchStatus.LIVE }) return
+        sessionDao.update(session.copy(status = SessionStatus.ENDED))
+    }
+
     /** Returns false without deleting if the player is currently in a live match. */
     suspend fun deletePlayer(player: PlayerEntity): Boolean {
         if (sessionPlayerDao.playingCountForPlayer(player.id) > 0) return false
@@ -177,8 +233,14 @@ class SessionRepository(private val db: AppDatabase) {
         sessionPlayerDao.update(sessionPlayer.copy(state = newState))
     }
 
+    suspend fun setPlayerReady(sessionId: UUID, playerId: UUID, ready: Boolean) {
+        val sp = sessionPlayerDao.getForSessionAndPlayer(sessionId, playerId) ?: return
+        if (sp.state == SessionPlayerState.PLAYING) return
+        setAvailable(sp, ready)
+    }
+
     suspend fun eligiblePlayers(sessionId: UUID): List<EligiblePlayer> {
-        val available = sessionPlayerDao.getForSession(sessionId).filter { it.state == SessionPlayerState.AVAILABLE }
+        val available = sessionPlayerDao.getForSession(sessionId).filter { it.state != SessionPlayerState.REGISTERED }
         return available.mapNotNull { sp ->
             val player = playerDao.getById(sp.playerId) ?: return@mapNotNull null
             EligiblePlayer(PlayerRef(player.id, player.name), sp.matchesPlayed, sp.lastMatchEndedAt)
@@ -210,18 +272,19 @@ class SessionRepository(private val db: AppDatabase) {
      * match's settings. Idempotent and serialized, so callers (Home, Match Complete) can call
      * it freely without risking two drafts.
      */
-    suspend fun ensureNextDraftMatch(sessionId: UUID, fallbackDeuceAdvantageEnabled: Boolean): MatchEntity? =
+    suspend fun ensureNextDraftMatch(sessionId: UUID, fallbackDeuceMode: DeuceMode): MatchEntity? =
         nextDraftMutex.withLock {
             val session = sessionDao.getById(sessionId) ?: return@withLock null
             if (session.status != SessionStatus.ACTIVE) return@withLock null
             val matches = matchDao.getForSession(sessionId)
+            if (matches.isEmpty()) return@withLock null // brand-new mabar: its first draft is still being created
             if (matches.any { it.status == MatchStatus.DRAFT || it.status == MatchStatus.LIVE }) return@withLock null
             val last = matches.filter { it.status == MatchStatus.COMPLETED }.maxByOrNull { it.finishedAt ?: 0L }
             createDraftMatch(
                 sessionId,
                 last?.type ?: session.preferredMatchType,
                 last?.firstToGames ?: session.preferredFirstToGames,
-                last?.deuceAdvantageEnabled ?: fallbackDeuceAdvantageEnabled
+                last?.deuceMode ?: fallbackDeuceMode
             )
         }
 
@@ -229,7 +292,7 @@ class SessionRepository(private val db: AppDatabase) {
         sessionId: UUID,
         type: MatchType,
         firstToGames: Int,
-        deuceAdvantageEnabled: Boolean
+        deuceMode: DeuceMode
     ): MatchEntity {
         val match = MatchEntity(
             id = UUID.randomUUID(),
@@ -238,7 +301,8 @@ class SessionRepository(private val db: AppDatabase) {
             status = MatchStatus.DRAFT,
             startedAt = null,
             finishedAt = null,
-            deuceAdvantageEnabled = deuceAdvantageEnabled,
+            deuceAdvantageEnabled = deuceMode == DeuceMode.ADVANTAGE,
+            oneInOneOut = deuceMode == DeuceMode.ONE_IN_OUT,
             firstToGames = firstToGames,
             startingServerPlayerId = null,
             winnerSide = null,
@@ -251,50 +315,61 @@ class SessionRepository(private val db: AppDatabase) {
         return match
     }
 
-    /** Generates a fair matchup, creates participants, and flips those SessionPlayers to PLAYING. */
-    suspend fun generateMatch(
-        sessionId: UUID,
-        type: MatchType,
-        firstToGames: Int,
-        deuceAdvantageEnabled: Boolean
-    ): MatchEntity? {
-        val eligible = eligiblePlayers(sessionId)
-        val history = pairingHistory(sessionId)
-        val proposal = MatchGenerator.generate(type, eligible, history) ?: return null
-
-        val match = createDraftMatch(sessionId, type, firstToGames, deuceAdvantageEnabled)
-        applyParticipants(match.id, proposal.sideA, proposal.sideB)
-        markPlaying(sessionId, proposal.sideA + proposal.sideB)
-        return match
+    /**
+     * Replaces ALL draft matches with [DRAFT_ROUNDS] fair rounds among the Ready players, keeping
+     * the first draft's settings. Live and completed matches are never touched. Returns false
+     * (changing nothing) if too few players are Ready.
+     */
+    suspend fun generateRounds(sessionId: UUID, fallbackDeuceMode: DeuceMode): Boolean {
+        val session = sessionDao.getById(sessionId) ?: return false
+        val drafts = matchDao.getForSession(sessionId).filter { it.status == MatchStatus.DRAFT }
+        val template = drafts.firstOrNull()
+        val type = template?.type ?: session.preferredMatchType
+        // Whoever is on court right now already counts as having played one more.
+        val onCourt = matchDao.getForSession(sessionId).filter { it.status == MatchStatus.LIVE }
+            .flatMap { participantDao.getForMatch(it.id) }.map { it.playerId }.toSet()
+        val eligible = eligiblePlayers(sessionId).map { if (it.player.id in onCourt) it.copy(matchesPlayed = it.matchesPlayed + 1) else it }
+        val plan = MatchGenerator.plan(type, eligible, pairingHistory(sessionId), DRAFT_ROUNDS)
+        if (plan.isEmpty()) return false
+        db.withTransaction {
+            drafts.forEach { matchDao.delete(it) } // participants cascade
+            plan.forEachIndexed { i, proposal ->
+                val m = createDraftMatch(
+                    sessionId, type, template?.firstToGames ?: session.preferredFirstToGames,
+                    template?.deuceMode ?: fallbackDeuceMode
+                )
+                matchDao.update(m.copy(displayOrder = DRAFT_ROUNDS - i))
+                applyParticipants(m.id, proposal.sideA, proposal.sideB)
+            }
+        }
+        return true
     }
 
-    /** Re-rolls a draft's matchup: releases current participants, then proposes a new one. */
-    suspend fun regenerate(match: MatchEntity): MatchEntity? {
-        val oldParticipants = participantDao.getForMatch(match.id)
-        releaseToAvailable(match.sessionId, oldParticipants.map { it.playerId })
-
-        val eligible = eligiblePlayers(match.sessionId)
-        val history = pairingHistory(match.sessionId)
-        val proposal = MatchGenerator.generate(match.type, eligible, history)
-        if (proposal == null) {
-            // Not enough eligible players for a re-roll — restore the previous matchup.
-            markPlaying(match.sessionId, oldParticipants.map { PlayerRef(it.playerId, "") })
-            return null
+    /** Adds an empty draft (host fills the 2 or 4 players and sides) at the front of the queue. */
+    suspend fun addCustomDraft(sessionId: UUID, type: MatchType, fallbackDeuceMode: DeuceMode): MatchEntity {
+        val session = sessionDao.getById(sessionId)!!
+        val drafts = matchDao.getForSession(sessionId).filter { it.status == MatchStatus.DRAFT }
+        // A fresh mabar's untouched empty draft becomes the custom match instead of leaving a stray one.
+        drafts.firstOrNull { participantDao.getForMatch(it.id).isEmpty() }?.let {
+            return it.copy(type = type).also { m -> matchDao.update(m) }
         }
+        val template = drafts.firstOrNull()
+        val m = createDraftMatch(
+            sessionId, type, template?.firstToGames ?: session.preferredFirstToGames,
+            template?.deuceMode ?: fallbackDeuceMode
+        )
+        // Highest displayOrder sorts first, so a custom match jumps to the front: it becomes "next".
+        val placed = m.copy(displayOrder = (drafts.maxOfOrNull { it.displayOrder } ?: 0) + 1)
+        matchDao.update(placed)
+        return placed
+    }
 
-        applyParticipants(match.id, proposal.sideA, proposal.sideB)
-        markPlaying(match.sessionId, proposal.sideA + proposal.sideB)
-
-        val updated = match.copy(regenerateCount = match.regenerateCount + 1)
-        matchDao.update(updated)
-        return updated
+    suspend fun deleteDraft(match: MatchEntity) {
+        if (match.status == MatchStatus.DRAFT) matchDao.delete(match)
     }
 
     /** Manual edit of a draft's matchup. */
     suspend fun updateParticipants(match: MatchEntity, sideA: List<UUID>, sideB: List<UUID>) {
-        val old = participantDao.getForMatch(match.id)
-        releaseToAvailable(match.sessionId, old.map { it.playerId })
-
         // Delete+insert in one transaction so observers (e.g. live scoring's participant flow)
         // never see a transient state with a side short a player between the two writes.
         db.withTransaction {
@@ -302,10 +377,6 @@ class SessionRepository(private val db: AppDatabase) {
             val entities = sideA.mapIndexed { i, id -> MatchParticipantEntity(UUID.randomUUID(), match.id, id, Side.A, i) } +
                 sideB.mapIndexed { i, id -> MatchParticipantEntity(UUID.randomUUID(), match.id, id, Side.B, i) }
             participantDao.insertAll(entities)
-        }
-
-        for (id in sideA + sideB) {
-            ensureRegistered(match.sessionId, id, SessionPlayerState.PLAYING)
         }
     }
 
@@ -356,6 +427,8 @@ class SessionRepository(private val db: AppDatabase) {
         // (and the "Serving" pill) have no side to call the score from.
         val startingServerPlayerId = match.startingServerPlayerId
             ?: participantDao.getForMatch(match.id).filter { it.side == Side.A }.minByOrNull { it.teamOrder }?.playerId
+        // Drafts don't reserve anyone (a player can sit in several); PLAYING starts here.
+        markPlaying(match.sessionId, participantDao.getForMatch(match.id).map { PlayerRef(it.playerId, "") })
         matchDao.update(
             match.copy(
                 status = MatchStatus.LIVE,
@@ -365,8 +438,8 @@ class SessionRepository(private val db: AppDatabase) {
         )
     }
 
-    suspend fun updateMatchSettings(match: MatchEntity, deuceAdvantageEnabled: Boolean, startingServerPlayerId: UUID?) =
-        matchDao.update(match.copy(deuceAdvantageEnabled = deuceAdvantageEnabled, startingServerPlayerId = startingServerPlayerId))
+    suspend fun updateMatchSettings(match: MatchEntity, deuceMode: DeuceMode, startingServerPlayerId: UUID?) =
+        matchDao.update(match.withDeuceMode(deuceMode).copy(startingServerPlayerId = startingServerPlayerId))
 
     suspend fun recordPoint(matchId: UUID, side: Side) {
         val next = (scoreEventDao.maxSequence(matchId) ?: -1) + 1
@@ -398,7 +471,7 @@ class SessionRepository(private val db: AppDatabase) {
             sideAPlayers = sideA.map { toPlayerRef(it.playerId) },
             sideBPlayers = sideB.map { toPlayerRef(it.playerId) },
             firstToGames = match.firstToGames,
-            deuceAdvantageEnabled = match.deuceAdvantageEnabled,
+            deuceMode = match.deuceMode,
             startingServerPlayerId = match.startingServerPlayerId,
             manualServerOverridePlayerId = match.manualServerOverridePlayerId,
             manualServerOverrideGameIndex = match.manualServerOverrideGameIndex
@@ -417,7 +490,7 @@ class SessionRepository(private val db: AppDatabase) {
                 sideAPlayers = sideA.map { PlayerRef(it.playerId, "") },
                 sideBPlayers = sideB.map { PlayerRef(it.playerId, "") },
                 firstToGames = match.firstToGames,
-                deuceAdvantageEnabled = match.deuceAdvantageEnabled,
+                deuceMode = match.deuceMode,
                 startingServerPlayerId = match.startingServerPlayerId,
                 manualServerOverridePlayerId = match.manualServerOverridePlayerId,
                 manualServerOverrideGameIndex = match.manualServerOverrideGameIndex
@@ -449,7 +522,8 @@ class SessionRepository(private val db: AppDatabase) {
                 finalScoreA = state.finalScoreA,
                 finalScoreB = state.finalScoreB,
                 winnerSide = outcome.winner,
-                finishedAt = finishedAt
+                finishedAt = finishedAt,
+                displayOrder = 0 // queue position only matters for drafts; history sorts by finishedAt
             )
         )
         scoreEventDao.deleteAllForMatch(match.id)
@@ -460,20 +534,59 @@ class SessionRepository(private val db: AppDatabase) {
         return true
     }
 
+    /**
+     * Ends a draft or live match with a final games score typed by the host (e.g. court time ran
+     * out). Equal scores are a draw: counts as played with games, but no win or loss. 0-0 is rejected.
+     */
+    suspend fun finishWithScore(match: MatchEntity, scoreA: Int, scoreB: Int): Boolean {
+        val current = matchDao.getById(match.id) ?: return false
+        if (current.status != MatchStatus.DRAFT && current.status != MatchStatus.LIVE) return false
+        if (scoreA < 0 || scoreB < 0 || (scoreA == 0 && scoreB == 0)) return false
+        val participants = participantDao.getForMatch(current.id)
+        if (participants.size != current.type.requiredPlayerCount) return false
+
+        val winner = winnerFor(scoreA, scoreB)
+        val finishedAt = System.currentTimeMillis()
+        db.withTransaction {
+            matchDao.update(
+                current.copy(
+                    status = MatchStatus.COMPLETED,
+                    finalScoreA = scoreA,
+                    finalScoreB = scoreB,
+                    winnerSide = winner,
+                    finishedAt = finishedAt,
+                    displayOrder = 0
+                )
+            )
+            scoreEventDao.deleteAllForMatch(current.id)
+            adjustStats(current.id, scoreA, scoreB, winner, sign = 1, endedAt = finishedAt)
+            // Only a live match held its players as PLAYING; a draft leaves Ready status alone.
+            if (current.status == MatchStatus.LIVE) releaseToAvailable(current.sessionId, participants.map { it.playerId })
+        }
+        return true
+    }
+
+    private fun winnerFor(scoreA: Int, scoreB: Int): Side? = when {
+        scoreA > scoreB -> Side.A
+        scoreB > scoreA -> Side.B
+        else -> null
+    }
+
     /** sign = +1 to apply a result, -1 to subtract it (used when editing an already-completed match). */
-    private suspend fun adjustStats(matchId: UUID, scoreA: Int, scoreB: Int, winner: Side, sign: Int, endedAt: Long?) {
+    private suspend fun adjustStats(matchId: UUID, scoreA: Int, scoreB: Int, winner: Side?, sign: Int, endedAt: Long?) {
         val match = matchDao.getById(matchId) ?: return
         val participants = participantDao.getForMatch(matchId)
         for (p in participants) {
             val sp = sessionPlayerDao.getForSessionAndPlayer(match.sessionId, p.playerId) ?: continue
             val won = p.side == winner
+            val lost = winner != null && !won // a draw (null winner) is neither
             val gamesWonDelta = if (p.side == Side.A) scoreA else scoreB
             val gamesLostDelta = if (p.side == Side.A) scoreB else scoreA
             sessionPlayerDao.update(
                 sp.copy(
                     matchesPlayed = sp.matchesPlayed + sign,
                     wins = sp.wins + if (won) sign else 0,
-                    losses = sp.losses + if (!won) sign else 0,
+                    losses = sp.losses + if (lost) sign else 0,
                     points = sp.points + if (won) sign * 3 else 0,
                     gamesWon = sp.gamesWon + sign * gamesWonDelta,
                     gamesLost = sp.gamesLost + sign * gamesLostDelta,
@@ -491,10 +604,10 @@ class SessionRepository(private val db: AppDatabase) {
         sideBPlayerIds: List<UUID>,
         scoreA: Int,
         scoreB: Int,
-        deuceAdvantageEnabled: Boolean,
+        deuceMode: DeuceMode,
         firstToGames: Int
     ): MatchEntity {
-        val winner = if (scoreA > scoreB) Side.A else Side.B
+        val winner = winnerFor(scoreA, scoreB)
         val finishedAt = System.currentTimeMillis()
         val match = MatchEntity(
             id = UUID.randomUUID(),
@@ -503,7 +616,8 @@ class SessionRepository(private val db: AppDatabase) {
             status = MatchStatus.COMPLETED,
             startedAt = null,
             finishedAt = finishedAt,
-            deuceAdvantageEnabled = deuceAdvantageEnabled,
+            deuceAdvantageEnabled = deuceMode == DeuceMode.ADVANTAGE,
+            oneInOneOut = deuceMode == DeuceMode.ONE_IN_OUT,
             firstToGames = firstToGames,
             startingServerPlayerId = null,
             winnerSide = winner,
@@ -534,8 +648,8 @@ class SessionRepository(private val db: AppDatabase) {
         newSideA: List<UUID>? = null,
         newSideB: List<UUID>? = null
     ) {
-        val oldWinner = match.winnerSide ?: return
-        adjustStats(match.id, match.finalScoreA ?: 0, match.finalScoreB ?: 0, oldWinner, sign = -1, endedAt = null)
+        if (match.status != MatchStatus.COMPLETED) return
+        adjustStats(match.id, match.finalScoreA ?: 0, match.finalScoreB ?: 0, match.winnerSide, sign = -1, endedAt = null)
 
         if (newSideA != null && newSideB != null) {
             participantDao.deleteForMatch(match.id)
@@ -547,7 +661,7 @@ class SessionRepository(private val db: AppDatabase) {
             }
         }
 
-        val newWinner = if (newScoreA > newScoreB) Side.A else Side.B
+        val newWinner = winnerFor(newScoreA, newScoreB)
         val updated = match.copy(finalScoreA = newScoreA, finalScoreB = newScoreB, winnerSide = newWinner)
         matchDao.update(updated)
         adjustStats(match.id, newScoreA, newScoreB, newWinner, sign = 1, endedAt = match.finishedAt)
@@ -568,26 +682,13 @@ class SessionRepository(private val db: AppDatabase) {
     }
 
     /**
-     * Abandoning from live scoring doesn't retire the match slot — it resets this same
-     * match back to an empty draft (no participants, no score) so the mabar card keeps
-     * showing it, ready to pick players again, instead of falling back to the "set up a
-     * new match" prompt. Mirrors iOS's `SessionService.abandonLiveMatch`.
+     * Abandoning from live scoring retires the match for good (no score, no stats), so the next
+     * draft in the queue moves up into the live slot. If the queue is empty, Home's
+     * ensureNextDraftMatch supplies a fresh empty draft.
      */
     suspend fun abandonLiveMatch(match: MatchEntity) {
         if (match.status != MatchStatus.LIVE) return
-        val participants = participantDao.getForMatch(match.id)
-        releaseToAvailable(match.sessionId, participants.map { it.playerId })
-        participantDao.deleteForMatch(match.id)
-        scoreEventDao.deleteAllForMatch(match.id)
-        matchDao.update(
-            match.copy(
-                status = MatchStatus.DRAFT,
-                startedAt = null,
-                startingServerPlayerId = null,
-                manualServerOverridePlayerId = null,
-                manualServerOverrideGameIndex = null
-            )
-        )
+        abandonMatch(match)
     }
 
     fun observeMatches(sessionId: UUID): Flow<List<MatchEntity>> = matchDao.observeForSession(sessionId)

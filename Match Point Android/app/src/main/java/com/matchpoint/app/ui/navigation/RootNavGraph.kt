@@ -1,5 +1,14 @@
 package com.matchpoint.app.ui.navigation
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
@@ -57,7 +66,12 @@ fun RootNavGraph(
     Scaffold(
         containerColor = Color.Transparent,
         bottomBar = {
-            if (showBottomBar) {
+            // Slides away (and back) with the screen change instead of popping out.
+            AnimatedVisibility(
+                visible = showBottomBar,
+                enter = slideInVertically(tween(300)) { it } + fadeIn(tween(300)),
+                exit = slideOutVertically(tween(250)) { it } + fadeOut(tween(200))
+            ) {
                 BottomNavBar(
                     items = tabs,
                     selectedRoute = currentRoute,
@@ -75,9 +89,22 @@ fun RootNavGraph(
         NavHost(
             navController = navController,
             startDestination = Routes.HOME,
-            modifier = Modifier.padding(bottom = if (showBottomBar) padding.calculateBottomPadding() else 0.dp)
+            modifier = Modifier.padding(bottom = padding.calculateBottomPadding())
         ) {
-            composable(Routes.HOME) {
+            composable(
+                Routes.HOME,
+                // Home recedes while the live scoreboard rises over it, and comes back the same way.
+                exitTransition = {
+                    if (targetState.destination.route == Routes.LIVE_MATCH) {
+                        fadeOut(tween(250)) + scaleOut(targetScale = 0.94f, animationSpec = tween(350, easing = FastOutSlowInEasing))
+                    } else null
+                },
+                popEnterTransition = {
+                    if (initialState.destination.route == Routes.LIVE_MATCH) {
+                        fadeIn(tween(300)) + scaleIn(initialScale = 0.94f, animationSpec = tween(350, easing = FastOutSlowInEasing))
+                    } else null
+                }
+            ) {
                 HomeScreen(
                     repository = repository,
                     preferences = preferences,
@@ -119,7 +146,18 @@ fun RootNavGraph(
             }
             composable(
                 route = Routes.LIVE_MATCH,
-                arguments = listOf(navArgument("matchId") { type = NavType.StringType })
+                arguments = listOf(navArgument("matchId") { type = NavType.StringType }),
+                enterTransition = {
+                    fadeIn(tween(350)) +
+                        scaleIn(initialScale = 0.92f, animationSpec = tween(450, easing = FastOutSlowInEasing)) +
+                        slideInVertically(tween(450, easing = FastOutSlowInEasing)) { it / 10 }
+                },
+                exitTransition = { fadeOut(tween(250)) },
+                popExitTransition = {
+                    fadeOut(tween(250)) +
+                        scaleOut(targetScale = 0.94f, animationSpec = tween(350)) +
+                        slideOutVertically(tween(350)) { it / 10 }
+                }
             ) { entry ->
                 val matchId = UUID.fromString(entry.arguments?.getString("matchId"))
                 LiveMatchScreen(

@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import com.matchpoint.app.audio.SoundManager
+import com.matchpoint.app.BuildConfig
 import com.matchpoint.app.backup.BackupService
 import com.matchpoint.app.ui.theme.CourtTheme
 import com.matchpoint.app.ui.theme.SmoothCorner
@@ -69,7 +70,7 @@ import kotlinx.coroutines.launch
 @Composable
 fun SettingsScreen(preferences: AppPreferences, backupService: BackupService, wearEngineManager: WearEngineManager) {
     val defaultType by preferences.defaultMatchType.collectAsState()
-    val defaultDeuce by preferences.defaultDeuceAdvantageEnabled.collectAsState()
+    val defaultDeuce by preferences.defaultDeuceMode.collectAsState()
     val announcerEnabled by preferences.announcerEnabled.collectAsState()
     val courtTheme by preferences.courtTheme.collectAsState()
     val wearConnectionState by wearEngineManager.connectionState.collectAsState()
@@ -225,20 +226,8 @@ fun SettingsScreen(preferences: AppPreferences, backupService: BackupService, we
                     onSelect = { preferences.setDefaultMatchType(it) }
                 )
                 HorizontalDivider(color = Theme.cardBorder, modifier = Modifier.padding(top = 16.dp, bottom = 14.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text("Deuce & Advantage", fontFamily = GoogleSans, fontSize = 14.sp, color = Theme.textPrimary)
-                        Text("Off = sudden point decides the game", fontFamily = GoogleSans, fontSize = 12.sp, color = Theme.textSecondary, modifier = Modifier.padding(top = 4.dp))
-                    }
-                    ThemedSwitch(
-                        checked = defaultDeuce,
-                        onCheckedChange = { preferences.setDefaultDeuceAdvantageEnabled(it) }
-                    )
-                }
+                Text("AT 40-40", fontFamily = GoogleSans, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, fontSize = 11.sp, color = Theme.textSecondary, modifier = Modifier.padding(bottom = 4.dp))
+                com.matchpoint.app.ui.common.DeuceModePicker(selected = defaultDeuce, onSelect = { preferences.setDefaultDeuceMode(it) })
             }
             Text(
                 "Defaults only pre-fill new matches — they don't lock the configuration.",
@@ -247,68 +236,70 @@ fun SettingsScreen(preferences: AppPreferences, backupService: BackupService, we
                 color = Theme.textSecondary,
                 modifier = Modifier.padding(top = 8.dp)
             )
-            Text("BACKUP & RESTORE", fontFamily = GoogleSans, fontWeight = FontWeight.Bold, fontSize = 12.sp, color = Theme.textSecondary, modifier = Modifier.padding(top = 20.dp, bottom = 8.dp))
-            GlassCard(modifier = Modifier.fillMaxWidth()) {
-                Text(
-                    "Export Backup",
-                    fontFamily = GoogleSans,
-                    fontSize = 14.sp,
-                    color = Theme.textPrimary,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable { exportLauncher.launch(BackupService.suggestedFilename()) }
-                        .padding(vertical = 4.dp)
-                )
-                HorizontalDivider(color = Theme.cardBorder, modifier = Modifier.padding(vertical = 14.dp))
-                Text(
-                    "Restore from Backup",
-                    fontFamily = GoogleSans,
-                    fontSize = 14.sp,
-                    color = Theme.textPrimary,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable { importLauncher.launch(arrayOf("application/json")) }
-                        .padding(vertical = 4.dp)
-                )
-            }
-            Text(
-                "This app doesn't sync to the cloud — export a backup file periodically, especially before reinstalling the app or resetting this device. Restoring replaces all current mabars, players, and history with the backup's contents.",
-                fontFamily = GoogleSans,
-                fontSize = 12.sp,
-                color = Theme.textSecondary,
-                modifier = Modifier.padding(top = 8.dp)
-            )
-
-            Text("WEARABLE REMOTE", fontFamily = GoogleSans, fontWeight = FontWeight.Bold, fontSize = 12.sp, color = Theme.textSecondary, modifier = Modifier.padding(top = 20.dp, bottom = 8.dp))
-            GlassCard(modifier = Modifier.fillMaxWidth()) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text("Wearable", fontFamily = GoogleSans, fontSize = 14.sp, color = Theme.textPrimary)
+            if (BuildConfig.PERSONAL_FEATURES) {
+                Text("BACKUP & RESTORE", fontFamily = GoogleSans, fontWeight = FontWeight.Bold, fontSize = 12.sp, color = Theme.textSecondary, modifier = Modifier.padding(top = 20.dp, bottom = 8.dp))
+                GlassCard(modifier = Modifier.fillMaxWidth()) {
                     Text(
-                        wearConnectionState.debugLabel(),
+                        "Export Backup",
                         fontFamily = GoogleSans,
-                        fontWeight = FontWeight.SemiBold,
-                        fontSize = 13.sp,
-                        color = if (wearConnectionState == WearConnectionState.CONNECTED) Theme.accent else Theme.textSecondary
+                        fontSize = 14.sp,
+                        color = Theme.textPrimary,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { exportLauncher.launch(BackupService.suggestedFilename()) }
+                            .padding(vertical = 4.dp)
+                    )
+                    HorizontalDivider(color = Theme.cardBorder, modifier = Modifier.padding(vertical = 14.dp))
+                    Text(
+                        "Restore from Backup",
+                        fontFamily = GoogleSans,
+                        fontSize = 14.sp,
+                        color = Theme.textPrimary,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { importLauncher.launch(arrayOf("application/json")) }
+                            .padding(vertical = 4.dp)
                     )
                 }
-                HorizontalDivider(color = Theme.cardBorder, modifier = Modifier.padding(vertical = 14.dp))
-                GhostButton(
-                    text = "Retry Connection",
-                    enabled = wearConnectionState != WearConnectionState.CONNECTING,
-                    onClick = { wearEngineManager.connect() }
+                Text(
+                    "This app doesn't sync to the cloud — export a backup file periodically, especially before reinstalling the app or resetting this device. Restoring replaces all current mabars, players, and history with the backup's contents.",
+                    fontFamily = GoogleSans,
+                    fontSize = 12.sp,
+                    color = Theme.textSecondary,
+                    modifier = Modifier.padding(top = 8.dp)
+                )
+
+                Text("WEARABLE REMOTE", fontFamily = GoogleSans, fontWeight = FontWeight.Bold, fontSize = 12.sp, color = Theme.textSecondary, modifier = Modifier.padding(top = 20.dp, bottom = 8.dp))
+                GlassCard(modifier = Modifier.fillMaxWidth()) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("Wearable", fontFamily = GoogleSans, fontSize = 14.sp, color = Theme.textPrimary)
+                        Text(
+                            wearConnectionState.debugLabel(),
+                            fontFamily = GoogleSans,
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 13.sp,
+                            color = if (wearConnectionState == WearConnectionState.CONNECTED) Theme.accent else Theme.textSecondary
+                        )
+                    }
+                    HorizontalDivider(color = Theme.cardBorder, modifier = Modifier.padding(vertical = 14.dp))
+                    GhostButton(
+                        text = "Retry Connection",
+                        enabled = wearConnectionState != WearConnectionState.CONNECTING,
+                        onClick = { wearEngineManager.connect() }
+                    )
+                }
+                Text(
+                    "Shows whether your HUAWEI WATCH GT 4 is connected to Match Point.",
+                    fontFamily = GoogleSans,
+                    fontSize = 12.sp,
+                    color = Theme.textSecondary,
+                    modifier = Modifier.padding(top = 8.dp)
                 )
             }
-            Text(
-                "Shows whether your HUAWEI WATCH GT 4 is connected to Match Point.",
-                fontFamily = GoogleSans,
-                fontSize = 12.sp,
-                color = Theme.textSecondary,
-                modifier = Modifier.padding(top = 8.dp)
-            )
         }
     }
 }

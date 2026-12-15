@@ -149,7 +149,7 @@ private fun HistoryRow(row: MatchHistoryRow) {
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("${row.myScore}–${row.opponentScore}", fontFamily = GoogleSans, fontWeight = FontWeight.Bold, fontSize = 14.sp, color = Theme.textPrimary, modifier = Modifier.padding(end = 8.dp))
-            StatusPill(text = if (row.won) "W" else "L", filled = row.won)
+            StatusPill(text = if (row.draw) "D" else if (row.won) "W" else "L", filled = row.won)
         }
     }
 }

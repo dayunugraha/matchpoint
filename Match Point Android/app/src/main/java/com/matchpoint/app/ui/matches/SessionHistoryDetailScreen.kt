@@ -271,7 +271,7 @@ private fun MatchRow(
 private fun TeamScoreRow(names: List<String>, score: Int?, isWinner: Boolean) {
     Row(horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp)) {
         Text(
-            names.joinToString(" & "),
+            names.joinToString(" - "),
             fontFamily = GoogleSans,
             fontWeight = if (isWinner) FontWeight.Bold else FontWeight.Normal,
             fontSize = 14.sp,

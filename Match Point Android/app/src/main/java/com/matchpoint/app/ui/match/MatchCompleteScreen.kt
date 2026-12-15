@@ -57,12 +57,12 @@ fun MatchCompleteScreen(
             modifier = Modifier.fillMaxWidth().heightIn(max = 305.dp).padding(bottom = 8.dp)
         )
         Text(
-            state.winnerNames.joinToString(" & "),
+            if (match.winnerSide == null) "Draw" else state.winnerNames.joinToString(" - "),
             style = themeTitle(22.sp),
             color = Theme.accent,
             textAlign = TextAlign.Center
         )
-        Text("WINNER", fontFamily = GoogleSans, fontSize = 11.sp, color = Theme.textSecondary, modifier = Modifier.padding(top = 4.dp))
+        Text(if (match.winnerSide == null) "NO WINNER" else "WINNER", fontFamily = GoogleSans, fontSize = 11.sp, color = Theme.textSecondary, modifier = Modifier.padding(top = 4.dp))
         Spacer(Modifier.height(14.dp))
         Text("${match.finalScoreA} — ${match.finalScoreB}", style = themeScore(44.sp), color = Theme.textPrimary)
         Spacer(Modifier.height(8.dp))

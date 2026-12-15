@@ -89,20 +89,7 @@ fun MatchSettingsScreen(
 
             Text("SCORING AT 40–40", fontFamily = GoogleSans, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, fontSize = 11.sp, color = Theme.textSecondary, modifier = Modifier.padding(top = 24.dp, bottom = 8.dp))
             GlassCard(modifier = Modifier.fillMaxWidth()) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text("Deuce & Advantage", fontFamily = GoogleSans, fontSize = 14.sp, color = Theme.textPrimary)
-                        Text("Off = sudden point decides the game", fontFamily = GoogleSans, fontSize = 12.sp, color = Theme.textSecondary, modifier = Modifier.padding(top = 4.dp))
-                    }
-                    ThemedSwitch(
-                        checked = state.deuceAdvantageEnabled,
-                        onCheckedChange = { viewModel.setDeuceAdvantageEnabled(it) }
-                    )
-                }
+                com.matchpoint.app.ui.common.DeuceModePicker(selected = state.deuceMode, onSelect = { viewModel.setDeuceMode(it) })
             }
         }
     }

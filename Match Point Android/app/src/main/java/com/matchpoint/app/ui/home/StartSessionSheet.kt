@@ -9,6 +9,10 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentHeight
@@ -16,7 +20,11 @@ import androidx.compose.foundation.shape.CircleShape
 import com.matchpoint.app.ui.theme.SmoothCorner
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AddCircle
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.material.icons.filled.RadioButtonUnchecked
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -28,6 +36,7 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -77,18 +86,43 @@ fun StartSessionSheet(viewModel: HomeViewModel, onDismiss: () -> Unit, onCreated
     var formatIndex by remember { mutableIntStateOf(0) } // 0 = Quick(4), 1 = Medium(6), 2 = Custom
     var customGames by remember { mutableStateOf("8") }
     var customWinConditionIsGames by remember { mutableStateOf(true) }
-    var deuceEnabled by remember { mutableStateOf(viewModel.preferences.defaultDeuceAdvantageEnabled.value) }
+    var step by remember { mutableIntStateOf(0) } // 0 = details, 1 = pick players
+    var selectedPlayers by remember { mutableStateOf(setOf<UUID>()) }
+    val allPlayers by viewModel.allPlayers.collectAsState()
+    var deuceMode by remember { mutableStateOf(viewModel.preferences.defaultDeuceMode.value) }
 
-    // Quick Match / Medium Match map to a fixed game target; Custom isn't wired into the
-    // scoring engine yet, so it stays at the prior default — matches the iOS app's stub.
+    // "Standard Tennis" (best of 3 sets) isn't supported by the scoring engine yet, so it keeps the default of 4.
     val effectiveFirstToGames = when (formatIndex) {
         0 -> 4
         1 -> 6
-        else -> 4
+        else -> if (customWinConditionIsGames) customGames.toIntOrNull()?.coerceAtLeast(1) ?: 4 else 4
     }
 
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState, containerColor = Theme.backgroundBottom) {
-        Column(modifier = Modifier.fillMaxWidth()) {
+        if (step == 1) PlayerPickerStep(
+            players = allPlayers,
+            selected = selectedPlayers,
+            onToggle = { id -> selectedPlayers = if (id in selectedPlayers) selectedPlayers - id else selectedPlayers + id },
+            onAddNew = { n -> viewModel.addRosterPlayer(n) { id -> selectedPlayers = selectedPlayers + id } },
+            onBack = { step = 0 },
+            canCreate = draftSessionId != null,
+            onCreate = {
+                val id = draftSessionId ?: return@PlayerPickerStep
+                val endTime = startTimeMillis?.let { it + (durationHours * 3600_000).toLong() }
+                confirmed = true
+                viewModel.finalizeSession(
+                    sessionId = id,
+                    name = name,
+                    matchType = matchType,
+                    firstToGames = effectiveFirstToGames,
+                    deuceMode = deuceMode,
+                    playerIds = selectedPlayers,
+                    startTime = startTimeMillis,
+                    endTime = endTime,
+                    onDone = { onCreated(); onDismiss() }
+                )
+            }
+        ) else Column(modifier = Modifier.fillMaxWidth().navigationBarsPadding().imePadding().verticalScroll(rememberScrollState())) {
             Row(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -165,47 +199,14 @@ fun StartSessionSheet(viewModel: HomeViewModel, onDismiss: () -> Unit, onCreated
                     }
                 }
 
-                SectionLabel("")
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(TileHeight)
-                        .clip(SmoothCorner(14.dp))
-                        .background(Theme.cardFill)
-                        .border(1.dp, Theme.cardBorder, SmoothCorner(14.dp))
-                        .padding(horizontal = 12.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column {
-                        Text("Deuce & Advantage", fontFamily = GoogleSans, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, color = Theme.textPrimary)
-                        Text("Win by 2 clear points at deuce", fontFamily = GoogleSans, fontSize = 12.sp, color = Theme.textSecondary)
-                    }
-                    ThemedSwitch(
-                        checked = deuceEnabled,
-                        onCheckedChange = { deuceEnabled = it }
-                    )
-                }
+                SectionLabel("AT 40-40")
+                com.matchpoint.app.ui.common.DeuceModePicker(selected = deuceMode, onSelect = { deuceMode = it })
 
                 PrimaryButton(
-                    text = "Create mabar now",
-                    enabled = name.isNotBlank() && draftSessionId != null,
+                    text = "Next",
+                    enabled = name.isNotBlank(),
                     modifier = Modifier.padding(top = 20.dp),
-                    onClick = {
-                        val id = draftSessionId ?: return@PrimaryButton
-                        val endTime = startTimeMillis?.let { it + (durationHours * 3600_000).toLong() }
-                        confirmed = true
-                        viewModel.finalizeSession(
-                            sessionId = id,
-                            name = name,
-                            matchType = matchType,
-                            firstToGames = effectiveFirstToGames,
-                            deuceAdvantageEnabled = deuceEnabled,
-                            startTime = startTimeMillis,
-                            endTime = endTime,
-                            onDone = { onCreated(); onDismiss() }
-                        )
-                    }
+                    onClick = { step = 1 }
                 )
             }
         }
@@ -435,5 +436,72 @@ private fun WinConditionRow(title: String, subtitle: String, selected: Boolean, 
             contentDescription = null,
             tint = if (selected) Theme.accent else Theme.textSecondary
         )
+    }
+}
+
+/** Step 2 of creating a mabar: pick who is joining. Whole row is tappable; list is A–Z and searchable. */
+@Composable
+private fun PlayerPickerStep(
+    players: List<com.matchpoint.app.data.PlayerEntity>,
+    selected: Set<UUID>,
+    onToggle: (UUID) -> Unit,
+    onAddNew: (String) -> Unit,
+    onBack: () -> Unit,
+    canCreate: Boolean,
+    onCreate: () -> Unit
+) {
+    var query by remember { mutableStateOf("") }
+    val q = query.trim()
+    val shown = players.sortedBy { it.name.lowercase() }.filter { q.isEmpty() || it.name.contains(q, ignoreCase = true) }
+    val canAddNew = q.isNotEmpty() && players.none { it.name.equals(q, ignoreCase = true) }
+
+    Column(modifier = Modifier.fillMaxWidth().fillMaxHeight(0.9f).navigationBarsPadding().imePadding()) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text("Back", fontFamily = GoogleSans, fontSize = 15.sp, color = Theme.accent, modifier = Modifier.clickable { onBack() })
+            Text("Select Players", fontFamily = GoogleSans, fontWeight = FontWeight.SemiBold, fontSize = 16.sp, color = Theme.textPrimary)
+            Text("${selected.size} selected", fontFamily = GoogleSans, fontSize = 13.sp, color = Theme.textSecondary)
+        }
+        HorizontalDivider(color = Theme.cardBorder)
+        Box(modifier = Modifier.padding(16.dp)) { ThemedField(value = query, onValueChange = { query = it }, placeholder = "Search or add a player") }
+
+        LazyColumn(modifier = Modifier.weight(1f).padding(horizontal = 16.dp)) {
+            if (canAddNew) item {
+                PickerRow("Add \"$q\" as new player", selected = false) { onAddNew(q); query = "" }
+                HorizontalDivider(color = Theme.cardBorder)
+            }
+            items(shown, key = { it.id }) { p ->
+                PickerRow(p.name, selected = p.id in selected) { onToggle(p.id) }
+                HorizontalDivider(color = Theme.cardBorder)
+            }
+            if (shown.isEmpty() && !canAddNew) item {
+                Text("No players yet. Type a name above to add one.", fontFamily = GoogleSans, fontSize = 13.sp, color = Theme.textSecondary, modifier = Modifier.padding(vertical = 12.dp))
+            }
+        }
+
+        PrimaryButton(
+            text = "Create mabar" + if (selected.isNotEmpty()) " (${selected.size})" else "",
+            enabled = canCreate,
+            modifier = Modifier.padding(16.dp),
+            onClick = onCreate
+        )
+    }
+}
+
+@Composable
+private fun PickerRow(label: String, selected: Boolean, onClick: () -> Unit) {
+    Row(
+        modifier = Modifier.fillMaxWidth().clickable { onClick() }.padding(vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(
+            if (selected) Icons.Default.CheckCircle else Icons.Default.AddCircle,
+            contentDescription = if (selected) "Selected" else "Add",
+            tint = if (selected) Theme.accent else Theme.textSecondary
+        )
+        Text(label, fontFamily = GoogleSans, fontSize = 15.sp, color = Theme.textPrimary, modifier = Modifier.padding(start = 14.dp))
     }
 }

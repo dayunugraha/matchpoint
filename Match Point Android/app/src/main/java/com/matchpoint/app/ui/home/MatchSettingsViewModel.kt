@@ -12,6 +12,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.stateIn
+import com.matchpoint.app.data.deuceMode
+import com.matchpoint.app.domain.DeuceMode
 import kotlinx.coroutines.launch
 import java.util.UUID
 
@@ -19,11 +21,11 @@ data class MatchSettingsUiState(
     val match: MatchEntity? = null,
     val participants: List<Pair<UUID, String>> = emptyList(),
     val selectedServerId: UUID? = null,
-    val deuceAdvantageEnabled: Boolean = true
+    val deuceMode: DeuceMode = DeuceMode.ADVANTAGE
 )
 
 /** Local, un-committed edits — matches the iOS "Done"-to-save pattern rather than autosaving per tap. */
-private data class LocalEdits(val deuce: Boolean, val serverId: UUID?)
+private data class LocalEdits(val deuce: DeuceMode, val serverId: UUID?)
 
 class MatchSettingsViewModel(
     private val repository: SessionRepository,
@@ -41,25 +43,25 @@ class MatchSettingsViewModel(
         val nameOf = { id: UUID -> players.firstOrNull { it.id == id }?.name ?: "?" }
         val ordered = participants.sortedBy { it.teamOrder }
         val defaultServer = match.startingServerPlayerId ?: ordered.firstOrNull { it.side == Side.A }?.playerId
-        val current = edits ?: LocalEdits(match.deuceAdvantageEnabled, defaultServer)
+        val current = edits ?: LocalEdits(match.deuceMode, defaultServer)
         if (edits == null) localEdits.value = current
 
         MatchSettingsUiState(
             match = match,
             participants = ordered.map { it.playerId to nameOf(it.playerId) },
             selectedServerId = current.serverId,
-            deuceAdvantageEnabled = current.deuce
+            deuceMode = current.deuce
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), MatchSettingsUiState())
 
     fun setStartingServer(playerId: UUID) {
-        val edits = localEdits.value ?: LocalEdits(uiState.value.deuceAdvantageEnabled, null)
+        val edits = localEdits.value ?: LocalEdits(uiState.value.deuceMode, null)
         localEdits.value = edits.copy(serverId = playerId)
     }
 
-    fun setDeuceAdvantageEnabled(enabled: Boolean) {
-        val edits = localEdits.value ?: LocalEdits(true, uiState.value.selectedServerId)
-        localEdits.value = edits.copy(deuce = enabled)
+    fun setDeuceMode(mode: DeuceMode) {
+        val edits = localEdits.value ?: LocalEdits(mode, uiState.value.selectedServerId)
+        localEdits.value = edits.copy(deuce = mode)
     }
 
     fun save(onDone: () -> Unit) {

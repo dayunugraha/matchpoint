@@ -3,6 +3,7 @@ package com.matchpoint.app.ui.match
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import com.matchpoint.app.data.deuceMode
 import com.matchpoint.app.data.MatchEntity
 import com.matchpoint.app.domain.Side
 import com.matchpoint.app.repository.SessionRepository
@@ -39,7 +40,7 @@ class MatchCompleteViewModel(
         val winner = match.winnerSide
         val winnerNames = participants.filter { it.side == winner }.sortedBy { it.teamOrder }.map { nameOf(it.playerId) }
         val summary = participants.map { p ->
-            PlayerPoints(nameOf(p.playerId), if (p.side == winner) 3 else 0)
+            PlayerPoints(nameOf(p.playerId), if (winner != null && p.side == winner) 3 else 0)
         }
         MatchCompleteUiState(match = match, winnerNames = winnerNames, pointsSummary = summary)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), MatchCompleteUiState())
@@ -51,7 +52,7 @@ class MatchCompleteViewModel(
             val session = repository.observeSession(match.sessionId).first()
             val ended = session == null || session.status == SessionStatus.ENDED
             if (!ended) {
-                repository.ensureNextDraftMatch(match.sessionId, match.deuceAdvantageEnabled)
+                repository.ensureNextDraftMatch(match.sessionId, match.deuceMode)
             }
             onDone(ended)
         }

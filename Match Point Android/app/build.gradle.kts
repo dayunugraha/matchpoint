@@ -67,6 +67,21 @@ android {
         jvmTarget = "21"
     }
 
+    // "personal" = full build for the owner's own phone (Huawei watch remote + backup/restore);
+    // "public" = what gets shared as an APK, with those two features off and never started.
+    flavorDimensions += "edition"
+    productFlavors {
+        create("personal") {
+            dimension = "edition"
+            versionNameSuffix = "-personal"
+            buildConfigField("boolean", "PERSONAL_FEATURES", "true")
+        }
+        create("public") {
+            dimension = "edition"
+            buildConfigField("boolean", "PERSONAL_FEATURES", "false")
+        }
+    }
+
     buildFeatures {
         compose = true
         buildConfig = true

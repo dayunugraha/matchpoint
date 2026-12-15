@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import com.matchpoint.app.audio.SoundEffects
 import com.matchpoint.app.audio.SoundManager
 import com.matchpoint.app.data.MatchEntity
+import com.matchpoint.app.data.deuceMode
 import com.matchpoint.app.domain.AudioEventMapper
 import com.matchpoint.app.domain.MatchConfig
 import com.matchpoint.app.domain.MatchOutcome
@@ -67,7 +68,7 @@ class LiveMatchViewModel(
             sideAPlayers = sideA.map { PlayerRef(it.playerId, nameOf(it.playerId)) },
             sideBPlayers = sideB.map { PlayerRef(it.playerId, nameOf(it.playerId)) },
             firstToGames = match.firstToGames,
-            deuceAdvantageEnabled = match.deuceAdvantageEnabled,
+            deuceMode = match.deuceMode,
             startingServerPlayerId = match.startingServerPlayerId,
             manualServerOverridePlayerId = match.manualServerOverridePlayerId,
             manualServerOverrideGameIndex = match.manualServerOverrideGameIndex
@@ -102,7 +103,7 @@ class LiveMatchViewModel(
             }
             if (serverSideAfter != null && before != after) {
                 SoundManager.play(
-                    AudioEventMapper.filenames(before, after, ui.match.firstToGames, ui.match.deuceAdvantageEnabled, serverSideAfter)
+                    AudioEventMapper.filenames(before, after, ui.match.firstToGames, ui.match.deuceMode, serverSideAfter)
                 )
             }
         }
@@ -137,6 +138,16 @@ class LiveMatchViewModel(
         if (uiState.value?.score?.outcome !is MatchOutcome.Completed) return
         viewModelScope.launch {
             if (repository.finishMatch(match)) {
+                SoundManager.play(AudioEventMapper.matchComplete())
+                onFinished()
+            }
+        }
+    }
+
+    fun finishWithScore(scoreA: Int, scoreB: Int, onFinished: () -> Unit) {
+        val match = uiState.value?.match ?: return
+        viewModelScope.launch {
+            if (repository.finishWithScore(match, scoreA, scoreB)) {
                 SoundManager.play(AudioEventMapper.matchComplete())
                 onFinished()
             }

@@ -5,6 +5,7 @@ import androidx.room.Entity
 import androidx.room.ForeignKey
 import androidx.room.Index
 import androidx.room.PrimaryKey
+import com.matchpoint.app.domain.DeuceMode
 import com.matchpoint.app.domain.MatchStatus
 import com.matchpoint.app.domain.MatchType
 import com.matchpoint.app.domain.SessionPlayerState
@@ -70,6 +71,8 @@ data class MatchEntity(
     val startedAt: Long?,
     val finishedAt: Long?,
     val deuceAdvantageEnabled: Boolean,
+    // Together with deuceAdvantageEnabled this encodes DeuceMode (see MatchEntity.deuceMode).
+    @ColumnInfo(defaultValue = "0") val oneInOneOut: Boolean = false,
     val firstToGames: Int,
     val startingServerPlayerId: UUID?,
     val winnerSide: Side?,
@@ -111,3 +114,8 @@ data class ScoreEventEntity(
     val awardedSide: Side,
     val timestamp: Long
 )
+
+val MatchEntity.deuceMode: DeuceMode get() = DeuceMode.fromFlags(deuceAdvantageEnabled, oneInOneOut)
+
+fun MatchEntity.withDeuceMode(mode: DeuceMode) =
+    copy(deuceAdvantageEnabled = mode == DeuceMode.ADVANTAGE, oneInOneOut = mode == DeuceMode.ONE_IN_OUT)

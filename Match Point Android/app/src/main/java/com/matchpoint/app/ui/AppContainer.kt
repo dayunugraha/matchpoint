@@ -1,6 +1,7 @@
 package com.matchpoint.app.ui
 
 import android.content.Context
+import com.matchpoint.app.BuildConfig
 import com.matchpoint.app.audio.SoundManager
 import com.matchpoint.app.backend.InstallationTracker
 import com.matchpoint.app.backend.RegistrationRepository
@@ -34,7 +35,7 @@ class AppContainer(context: Context) {
         // live by the time the user walks on court, rather than only once they open Live
         // Scoring. RemoteCommandHandler's callbacks are still screen-scoped — see
         // LiveMatchScreen.
-        wearEngineManager.connect()
+        if (BuildConfig.PERSONAL_FEATURES) wearEngineManager.connect()
     }
 
     companion object {

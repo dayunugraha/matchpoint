@@ -1,5 +1,6 @@
 package com.matchpoint.app.ui.match
 
+import com.matchpoint.app.BuildConfig
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.background
@@ -61,6 +62,7 @@ import com.matchpoint.app.R
 import com.matchpoint.app.audio.SoundEffects
 import com.matchpoint.app.domain.MatchOutcome
 import com.matchpoint.app.domain.MatchState
+import com.matchpoint.app.domain.DeuceNote
 import com.matchpoint.app.domain.PointDisplay
 import com.matchpoint.app.domain.Side
 import com.matchpoint.app.repository.SessionRepository
@@ -93,6 +95,8 @@ fun LiveMatchScreen(
     var serverMenuOpen by remember { mutableStateOf(false) }
     var showAbandonDialog by remember { mutableStateOf(false) }
     var showFinishDialog by remember { mutableStateOf(false) }
+    var showScoreDialog by remember { mutableStateOf(false) }
+    var showEndDialog by remember { mutableStateOf(false) }
     // Only shown once the MIXIO remote's left/right/heart has been used, so touch-only users
     // don't see an always-highlighted first chip.
     var showSfxSelection by remember { mutableStateOf(false) }
@@ -108,8 +112,8 @@ fun LiveMatchScreen(
     // Bind hardware volume keys (incl. Bluetooth "camera shutter" remotes) to scoring
     // only while this screen is on screen; MainActivity falls back to normal volume otherwise.
     DisposableEffect(matchId) {
-        VolumeKeyBridge.onVolumeUp = { if (!showFinishDialog && !showAbandonDialog) viewModel.recordPoint(Side.A) }
-        VolumeKeyBridge.onVolumeDown = { if (!showFinishDialog && !showAbandonDialog) viewModel.recordPoint(Side.B) }
+        VolumeKeyBridge.onVolumeUp = { if (!showFinishDialog && !showAbandonDialog && !showScoreDialog && !showEndDialog) viewModel.recordPoint(Side.A) }
+        VolumeKeyBridge.onVolumeDown = { if (!showFinishDialog && !showAbandonDialog && !showScoreDialog && !showEndDialog) viewModel.recordPoint(Side.B) }
         onDispose { VolumeKeyBridge.clear() }
     }
 
@@ -120,13 +124,15 @@ fun LiveMatchScreen(
     val currentOnFinishedForRemote by rememberUpdatedState(onFinished)
     val currentOnAbandonedForRemote by rememberUpdatedState(onAbandoned)
     DisposableEffect(matchId) {
-        val dialogOpen = { showFinishDialog || showAbandonDialog }
+        val dialogOpen = { showFinishDialog || showAbandonDialog || showScoreDialog || showEndDialog }
         MixioRemoteBridge.onPhoto1 = { if (!dialogOpen()) viewModel.recordPoint(Side.A) }
         MixioRemoteBridge.onPhoto2 = { if (!dialogOpen()) viewModel.recordPoint(Side.B) }
         MixioRemoteBridge.onUp = {
             when {
                 showFinishDialog -> showFinishDialog = false
                 showAbandonDialog -> showAbandonDialog = false
+                showEndDialog -> showEndDialog = false
+                showScoreDialog -> showScoreDialog = false
                 else -> viewModel.undoLastPoint()
             }
         }
@@ -155,6 +161,7 @@ fun LiveMatchScreen(
                 }
                 // Once the score is final Heart stops playing sound FX and instead opens the
                 // Finish dialog (press Heart again to confirm) — the remote can't long-press.
+                showEndDialog || showScoreDialog -> Unit
                 viewModel.uiState.value?.score?.outcome is MatchOutcome.Completed -> showFinishDialog = true
                 else -> {
                     showSfxSelection = true
@@ -176,7 +183,7 @@ fun LiveMatchScreen(
 
     DisposableEffect(matchId) {
         var completionSent = false
-        wearEngineManager.connect()
+        if (BuildConfig.PERSONAL_FEATURES) wearEngineManager.connect()
         RemoteCommandHandler.onPointA = { viewModel.recordPoint(Side.A) }
         RemoteCommandHandler.onPointB = { viewModel.recordPoint(Side.B) }
         RemoteCommandHandler.onPrevious = { viewModel.undoLastPoint() }
@@ -316,6 +323,7 @@ fun LiveMatchScreen(
                         names = ui.sideANames,
                         games = ui.score.gamesA,
                         point = ui.score.gameDisplay.pointsA,
+                        note = ui.score.gameDisplay.note?.takeIf { it == DeuceNote.SUDDEN_DEATH || ui.score.pointsA > ui.score.pointsB },
                         isLit = ui.lastScoredSide == Side.A,
                         tapEnabled = !isFinishable,
                         // Undo always removes the single last event regardless of which
@@ -329,6 +337,7 @@ fun LiveMatchScreen(
                         names = ui.sideBNames,
                         games = ui.score.gamesB,
                         point = ui.score.gameDisplay.pointsB,
+                        note = ui.score.gameDisplay.note?.takeIf { it == DeuceNote.SUDDEN_DEATH || ui.score.pointsB > ui.score.pointsA },
                         isLit = ui.lastScoredSide == Side.B,
                         tapEnabled = !isFinishable,
                         undoEnabled = ui.hasHistory,
@@ -351,8 +360,11 @@ fun LiveMatchScreen(
                     .padding(horizontal = 16.dp)
                     .padding(top = 12.dp, bottom = 8.dp)
             ) {
-                PrimaryButton(text = "Finish mabar", enabled = isFinishable, onClick = { showFinishDialog = true })
-                DangerTextButton(text = "Abandon", onClick = { showAbandonDialog = true })
+                PrimaryButton(text = "Finish match", enabled = isFinishable, onClick = { showFinishDialog = true })
+                androidx.compose.material3.TextButton(
+                    onClick = { showEndDialog = true },
+                    modifier = Modifier.align(Alignment.CenterHorizontally)
+                ) { Text("End match", fontFamily = GoogleSans, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, color = Theme.textPrimary) }
             }
         }
     }
@@ -360,13 +372,46 @@ fun LiveMatchScreen(
     if (showFinishDialog) {
         AlertDialog(
             onDismissRequest = { showFinishDialog = false },
-            title = { Text("Finish mabar?") },
+            title = { Text("Finish match?") },
             text = {
                 MixioDialogInterceptor()
                 Text("Confirm the final score and winner before completing this match.")
             },
-            confirmButton = { TextButton(onClick = { showFinishDialog = false; viewModel.finish(onFinished) }) { Text("Finish mabar") } },
+            confirmButton = { TextButton(onClick = { showFinishDialog = false; viewModel.finish(onFinished) }) { Text("Finish match") } },
             dismissButton = { TextButton(onClick = { showFinishDialog = false }) { Text("Cancel") } }
+        )
+    }
+
+    if (showEndDialog) {
+        AlertDialog(
+            onDismissRequest = { showEndDialog = false },
+            title = { Text("End match?") },
+            text = {
+                MixioDialogInterceptor()
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    PrimaryButton(text = "Finish with final score", onClick = { showEndDialog = false; showScoreDialog = true })
+                    DangerTextButton(
+                        text = "Abandon match",
+                        modifier = Modifier.fillMaxWidth(),
+                        onClick = { showEndDialog = false; viewModel.abandon(onAbandoned) }
+                    )
+                    Text("Abandoning doesn't count it, and moves on to the next match.", fontSize = 12.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
+                }
+            },
+            confirmButton = {},
+            dismissButton = { TextButton(onClick = { showEndDialog = false }) { Text("Cancel") } }
+        )
+    }
+
+    val scoring = state
+    if (showScoreDialog && scoring != null) {
+        com.matchpoint.app.ui.common.FinalScoreDialog(
+            sideANames = scoring.sideANames,
+            sideBNames = scoring.sideBNames,
+            initialA = scoring.score.gamesA,
+            initialB = scoring.score.gamesB,
+            onDismiss = { showScoreDialog = false },
+            onConfirm = { a, b -> showScoreDialog = false; viewModel.finishWithScore(a, b, onFinished) }
         )
     }
 
@@ -376,7 +421,7 @@ fun LiveMatchScreen(
             title = { Text("Abandon this match?") },
             text = {
                 MixioDialogInterceptor()
-                Text("This match won't count toward the leaderboard, wins, or losses. You'll be able to pick players and set it up again from Home.")
+                Text("This match won't count toward the leaderboard, wins, or losses. The next match in the queue will move up to Live Match.")
             },
             confirmButton = { TextButton(onClick = { showAbandonDialog = false; viewModel.abandon(onAbandoned) }) { Text("Abandon Match", color = Theme.danger) } },
             dismissButton = { TextButton(onClick = { showAbandonDialog = false }) { Text("Keep Playing") } }
@@ -389,6 +434,7 @@ private fun ScoreHalf(
     names: List<String>,
     games: Int,
     point: PointDisplay,
+    note: DeuceNote?,
     isLit: Boolean,
     tapEnabled: Boolean,
     undoEnabled: Boolean,
@@ -414,6 +460,17 @@ private fun ScoreHalf(
                 Text(names.joinToString("\n"), style = themeTitle(16.sp), color = Theme.textPrimary, textAlign = TextAlign.Center)
                 Text("$games", style = themeTitle(22.sp), color = Theme.textSecondary, modifier = Modifier.padding(top = 8.dp))
                 Text(pointLabel(point), style = themeScore(56.sp), color = Theme.accent, modifier = Modifier.padding(top = 8.dp))
+            }
+            // Overlaid (not in the column) so showing it never shifts the score.
+            note?.let {
+                Text(
+                    it.label.uppercase(),
+                    fontFamily = GoogleSans,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 12.sp,
+                    color = Theme.accent,
+                    modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 10.dp)
+                )
             }
         }
         HorizontalDivider(color = Theme.cardBorder)

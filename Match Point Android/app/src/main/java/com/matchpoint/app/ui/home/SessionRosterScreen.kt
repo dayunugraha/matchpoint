@@ -61,6 +61,23 @@ fun SessionRosterScreen(
     val viewModel: SessionRosterViewModel = viewModel(factory = SessionRosterViewModel.Factory(repository, sessionId))
     val state by viewModel.uiState.collectAsState()
     var newName by remember { mutableStateOf("") }
+    var pendingRemoval by remember { mutableStateOf<Pair<com.matchpoint.app.data.SessionPlayerEntity, Int>?>(null) }
+
+    pendingRemoval?.let { (sp, draftCount) ->
+        val name = state.roster.firstOrNull { it.sessionPlayer.id == sp.id }?.name ?: "this player"
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { pendingRemoval = null },
+            title = { Text("Remove $name?") },
+            text = {
+                Text(
+                    if (draftCount > 0) "$name will be removed from this mabar. Draft matches that include them will be emptied and need to be re-generated."
+                    else "$name will be removed from this mabar."
+                )
+            },
+            confirmButton = { TextButton(onClick = { viewModel.remove(sp); pendingRemoval = null }) { Text("Remove", color = Theme.danger) } },
+            dismissButton = { TextButton(onClick = { pendingRemoval = null }) { Text("Cancel") } }
+        )
+    }
 
     Scaffold(
         containerColor = Color.Transparent,
@@ -123,6 +140,7 @@ fun SessionRosterScreen(
                 GlassCard(modifier = Modifier.fillMaxWidth()) {
                     Column {
                         state.roster.forEachIndexed { index, rp ->
+                            val locked = rp.sessionPlayer.playerId in state.lockedPlayerIds || rp.sessionPlayer.matchesPlayed > 0
                             Row(
                                 modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
                                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -130,9 +148,9 @@ fun SessionRosterScreen(
                             ) {
                                 Column {
                                     Text(rp.name, fontFamily = GoogleSans, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, color = Theme.textPrimary)
-                                    Text(stateLabel(rp.sessionPlayer.state), fontFamily = GoogleSans, fontSize = 12.sp, color = Theme.textSecondary)
+                                    Text(if (locked) "Already played, cannot be removed" else stateLabel(rp.sessionPlayer.state), fontFamily = GoogleSans, fontSize = 12.sp, color = Theme.textSecondary)
                                 }
-                                if (rp.sessionPlayer.state == SessionPlayerState.PLAYING) {
+                                if (rp.sessionPlayer.state == SessionPlayerState.PLAYING && locked) {
                                     Text("Playing", fontFamily = GoogleSans, fontSize = 12.sp, color = Theme.accent)
                                 } else {
                                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -140,8 +158,11 @@ fun SessionRosterScreen(
                                             checked = rp.sessionPlayer.state == SessionPlayerState.AVAILABLE,
                                             onCheckedChange = { viewModel.toggleAvailable(rp.sessionPlayer) }
                                         )
-                                        TextButton(onClick = { viewModel.unregister(rp.sessionPlayer) }) {
-                                            Text("Remove", color = Theme.danger, fontSize = 12.sp)
+                                        TextButton(
+                                            enabled = !locked,
+                                            onClick = { viewModel.draftMatchCount(rp.sessionPlayer) { n -> pendingRemoval = rp.sessionPlayer to n } }
+                                        ) {
+                                            Text("Remove", color = if (locked) Theme.textSecondary else Theme.danger, fontSize = 12.sp)
                                         }
                                     }
                                 }
@@ -178,8 +199,8 @@ private fun ThemedField(value: String, onValueChange: (String) -> Unit, placehol
 }
 
 private fun stateLabel(state: SessionPlayerState): String = when (state) {
-    SessionPlayerState.REGISTERED -> "Registered"
-    SessionPlayerState.AVAILABLE -> "Available"
+    SessionPlayerState.REGISTERED -> "Not ready"
+    SessionPlayerState.AVAILABLE -> "Ready"
     SessionPlayerState.PLAYING -> "Playing"
     SessionPlayerState.WAITING -> "Waiting"
 }

@@ -107,6 +107,7 @@ class BackupService(private val db: AppDatabase) {
                     .put("startedAt", dateOrNull(m.startedAt))
                     .put("finishedAt", dateOrNull(m.finishedAt))
                     .put("deuceAdvantageEnabled", m.deuceAdvantageEnabled)
+                    .put("oneInOneOut", m.oneInOneOut)
                     .put("firstToGames", m.firstToGames)
                     .put("startingServerPlayerID", m.startingServerPlayerId?.toString() ?: JSONObject.NULL)
                     .put("winnerSide", m.winnerSide?.name ?: JSONObject.NULL)
@@ -241,6 +242,7 @@ class BackupService(private val db: AppDatabase) {
                         startedAt = m.dateOrNull("startedAt"),
                         finishedAt = m.dateOrNull("finishedAt"),
                         deuceAdvantageEnabled = m.getBoolean("deuceAdvantageEnabled"),
+                        oneInOneOut = m.optBoolean("oneInOneOut", false),
                         firstToGames = m.getInt("firstToGames"),
                         startingServerPlayerId = m.uuidOrNull("startingServerPlayerID"),
                         winnerSide = m.stringOrNull("winnerSide")?.let { Side.valueOf(it) },

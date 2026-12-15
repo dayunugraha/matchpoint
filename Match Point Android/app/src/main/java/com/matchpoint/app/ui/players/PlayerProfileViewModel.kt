@@ -23,7 +23,8 @@ data class MatchHistoryRow(
     val finishedAt: Long?,
     val myScore: Int,
     val opponentScore: Int,
-    val won: Boolean
+    val won: Boolean,
+    val draw: Boolean = false
 )
 
 data class PlayerProfileUiState(
@@ -59,8 +60,8 @@ class PlayerProfileViewModel(
                     .mapNotNull { repository.getPlayer(it.playerId)?.name }
 
                 val matchupText = buildString {
-                    if (partnerNames.isNotEmpty()) append("with ${partnerNames.joinToString(" & ")} ")
-                    append("vs ${opponentNames.joinToString(" & ")}")
+                    if (partnerNames.isNotEmpty()) append("with ${partnerNames.joinToString(" - ")} ")
+                    append("vs ${opponentNames.joinToString(" - ")}")
                 }
 
                 MatchHistoryRow(
@@ -69,7 +70,8 @@ class PlayerProfileViewModel(
                     finishedAt = match.finishedAt,
                     myScore = myScore,
                     opponentScore = oppScore,
-                    won = match.winnerSide == p.side
+                    won = match.winnerSide == p.side,
+                    draw = match.winnerSide == null
                 )
             }.sortedByDescending { it.finishedAt ?: 0 }
             PlayerProfileUiState(player, totals, rows)

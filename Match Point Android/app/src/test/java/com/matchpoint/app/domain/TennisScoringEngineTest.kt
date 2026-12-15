@@ -17,7 +17,7 @@ class TennisScoringEngineTest {
             sideAPlayers = listOf(starter), // malformed: doubles side missing its partner
             sideBPlayers = listOf(player(), player()),
             firstToGames = 6,
-            deuceAdvantageEnabled = true,
+            deuceMode = DeuceMode.ADVANTAGE,
             startingServerPlayerId = starter.id
         )
 
@@ -35,7 +35,7 @@ class TennisScoringEngineTest {
             sideAPlayers = listOf(starter, partner),
             sideBPlayers = listOf(player()), // malformed: only one opponent
             firstToGames = 6,
-            deuceAdvantageEnabled = true,
+            deuceMode = DeuceMode.ADVANTAGE,
             startingServerPlayerId = starter.id
         )
 
@@ -51,7 +51,7 @@ class TennisScoringEngineTest {
             sideAPlayers = listOf(a1, a2),
             sideBPlayers = listOf(b1, b2),
             firstToGames = 6,
-            deuceAdvantageEnabled = true,
+            deuceMode = DeuceMode.ADVANTAGE,
             startingServerPlayerId = a1.id
         )
 
@@ -71,11 +71,71 @@ class TennisScoringEngineTest {
             sideAPlayers = listOf(player()),
             sideBPlayers = listOf(player()),
             firstToGames = 6,
-            deuceAdvantageEnabled = true,
+            deuceMode = DeuceMode.ADVANTAGE,
             startingServerPlayerId = null
         )
 
         val state = TennisScoringEngine.state(replaying = emptyList(), config = config)
         assertNull(state.currentServerPlayerId)
+    }
+
+    // ---- 40-40 modes. Side A (singles) serves game 1. "AAABBB" = A,A,A,B,B,B point winners.
+
+    private fun play(mode: DeuceMode, points: String, firstTo: Int = 6): MatchState {
+        val a = player(); val b = player()
+        val config = MatchConfig(MatchType.SINGLES, listOf(a), listOf(b), firstTo, mode, startingServerPlayerId = a.id)
+        return TennisScoringEngine.state(points.map { if (it == 'A') Side.A else Side.B }, config)
+    }
+
+    private fun MatchState.games() = gamesA to gamesB
+
+    @Test
+    fun `one in - server scores twice in a row wins the game`() {
+        assertEquals(1 to 0, play(DeuceMode.ONE_IN_OUT, "AAABBBAA").games())
+    }
+
+    @Test
+    fun `one out - receiver scores twice in a row wins the game`() {
+        assertEquals(0 to 1, play(DeuceMode.ONE_IN_OUT, "AAABBBBB").games())
+    }
+
+    @Test
+    fun `one in then receiver answers goes to sudden death, next point decides`() {
+        val atSuddenDeath = play(DeuceMode.ONE_IN_OUT, "AAABBBAB")
+        assertEquals(0 to 0, atSuddenDeath.games())
+        assertEquals(DeuceNote.SUDDEN_DEATH, atSuddenDeath.gameDisplay.note)
+        assertEquals(1 to 0, play(DeuceMode.ONE_IN_OUT, "AAABBBABA").games())
+        assertEquals(0 to 1, play(DeuceMode.ONE_IN_OUT, "AAABBBABB").games())
+    }
+
+    @Test
+    fun `one out then server answers also goes to sudden death`() {
+        assertEquals(0 to 0, play(DeuceMode.ONE_IN_OUT, "AAABBBBA").games())
+        assertEquals(1 to 0, play(DeuceMode.ONE_IN_OUT, "AAABBBBAA").games())
+    }
+
+    @Test
+    fun `one in and one out are labelled from the server's side`() {
+        assertEquals(DeuceNote.ONE_IN, play(DeuceMode.ONE_IN_OUT, "AAABBBA").gameDisplay.note)
+        assertEquals(DeuceNote.ONE_OUT, play(DeuceMode.ONE_IN_OUT, "AAABBBB").gameDisplay.note)
+    }
+
+    @Test
+    fun `one in out wins normally before 40-40`() {
+        assertEquals(1 to 0, play(DeuceMode.ONE_IN_OUT, "AAAA").games())
+        assertEquals(0 to 1, play(DeuceMode.ONE_IN_OUT, "AABBBB").games())
+    }
+
+    @Test
+    fun `sudden death mode - next point at 40-40 wins`() {
+        assertEquals(0 to 0, play(DeuceMode.SUDDEN_DEATH, "AAABBB").games())
+        assertEquals(DeuceNote.SUDDEN_DEATH, play(DeuceMode.SUDDEN_DEATH, "AAABBB").gameDisplay.note)
+        assertEquals(0 to 1, play(DeuceMode.SUDDEN_DEATH, "AAABBBB").games())
+    }
+
+    @Test
+    fun `advantage mode still needs two clear points`() {
+        assertEquals(0 to 0, play(DeuceMode.ADVANTAGE, "AAABBBAB").games())
+        assertEquals(1 to 0, play(DeuceMode.ADVANTAGE, "AAABBBAA").games())
     }
 }

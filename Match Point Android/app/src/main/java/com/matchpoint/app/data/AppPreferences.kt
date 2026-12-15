@@ -1,6 +1,7 @@
 package com.matchpoint.app.data
 
 import android.content.Context
+import com.matchpoint.app.domain.DeuceMode
 import com.matchpoint.app.domain.MatchType
 import com.matchpoint.app.ui.theme.CourtTheme
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -13,8 +14,8 @@ class AppPreferences(context: Context) {
     private val _defaultMatchType = MutableStateFlow(readMatchType())
     val defaultMatchType: StateFlow<MatchType> = _defaultMatchType
 
-    private val _defaultDeuceAdvantageEnabled = MutableStateFlow(prefs.getBoolean(KEY_DEUCE, false))
-    val defaultDeuceAdvantageEnabled: StateFlow<Boolean> = _defaultDeuceAdvantageEnabled
+    private val _defaultDeuceMode = MutableStateFlow(readDeuceMode())
+    val defaultDeuceMode: StateFlow<DeuceMode> = _defaultDeuceMode
 
     private val _announcerEnabled = MutableStateFlow(prefs.getBoolean(KEY_ANNOUNCER, true))
     val announcerEnabled: StateFlow<Boolean> = _announcerEnabled
@@ -36,10 +37,15 @@ class AppPreferences(context: Context) {
         _defaultMatchType.value = type
     }
 
-    fun setDefaultDeuceAdvantageEnabled(enabled: Boolean) {
-        prefs.edit().putBoolean(KEY_DEUCE, enabled).apply()
-        _defaultDeuceAdvantageEnabled.value = enabled
+    fun setDefaultDeuceMode(mode: DeuceMode) {
+        prefs.edit().putString(KEY_DEUCE_MODE, mode.name).apply()
+        _defaultDeuceMode.value = mode
     }
+
+    // Falls back to the old on/off switch for installs that predate the 3-way mode.
+    private fun readDeuceMode(): DeuceMode =
+        prefs.getString(KEY_DEUCE_MODE, null)?.let { runCatching { DeuceMode.valueOf(it) }.getOrNull() }
+            ?: DeuceMode.fromFlags(prefs.getBoolean(KEY_DEUCE, false), false)
 
     fun setAnnouncerEnabled(enabled: Boolean) {
         prefs.edit().putBoolean(KEY_ANNOUNCER, enabled).apply()
@@ -53,6 +59,7 @@ class AppPreferences(context: Context) {
     companion object {
         private const val KEY_MATCH_TYPE = "default_match_type"
         private const val KEY_DEUCE = "default_deuce_advantage_enabled"
+        private const val KEY_DEUCE_MODE = "default_deuce_mode"
         private const val KEY_ANNOUNCER = "announcer_enabled"
         private const val KEY_COURT_THEME = "selected_theme"
     }

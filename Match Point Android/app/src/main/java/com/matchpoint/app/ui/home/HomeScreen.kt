@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -18,10 +19,13 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import com.matchpoint.app.data.deuceMode
 import com.matchpoint.app.ui.theme.SmoothCorner
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -31,9 +35,14 @@ import androidx.compose.animation.core.tween
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.filled.Groups
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.MoreHoriz
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.PersonAddAlt
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.SwapHoriz
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
@@ -61,6 +70,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -187,7 +197,7 @@ fun HomeScreen(
                                     onClick = { menuExpanded = true },
                                     modifier = Modifier.size(36.dp).clip(CircleShape)
                                 ) {
-                                    Icon(Icons.Default.MoreHoriz, contentDescription = "Menu", tint = Theme.textSecondary, modifier = Modifier.size(18.dp))
+                                    Icon(Icons.Default.Settings, contentDescription = "Mabar settings", tint = Theme.textSecondary, modifier = Modifier.size(18.dp))
                                 }
                                 DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
                                     DropdownMenuItem(text = { Text("Edit Mabar Name") }, onClick = { menuExpanded = false; showRenameDialog = true })
@@ -203,25 +213,32 @@ fun HomeScreen(
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             StatTile(icon = Icons.Default.Groups, label = "Mode", value = if (session.preferredMatchType == com.matchpoint.app.domain.MatchType.DOUBLES) "Doubles" else "Singles", modifier = Modifier.weight(1f))
                             StatTile(icon = Icons.Default.Flag, label = "Format", value = "First to ${session.preferredFirstToGames}", modifier = Modifier.weight(1f))
-                            val defaultDeuce by preferences.defaultDeuceAdvantageEnabled.collectAsState()
+                            val defaultDeuce by preferences.defaultDeuceMode.collectAsState()
                             StatTile(
                                 icon = Icons.Default.SwapHoriz,
                                 label = "Deuce",
-                                value = if ((state.liveMatch ?: state.draftMatch)?.match?.deuceAdvantageEnabled ?: defaultDeuce) "On" else "Off",
+                                value = ((state.liveMatch ?: state.draftMatch)?.match?.deuceMode ?: defaultDeuce).shortLabel,
                                 modifier = Modifier.weight(1f)
                             )
                         }
 
-                        val matchNumber = { id: UUID -> (state.matches.indexOfFirst { it.match.id == id }.takeIf { it >= 0 } ?: state.matches.size) + 1 }
-                        when {
-                            state.liveMatch != null -> {
-                                CurrentMatchSection(state.liveMatch!!, matchNumber(state.liveMatch!!.match.id), repository, onOpenLive)
-                            }
-                            state.draftMatch != null -> {
-                                NextMatchSection(state.draftMatch!!, matchNumber(state.draftMatch!!.match.id), onOpenSelectPlayers, onOpenLive, viewModel)
-                            }
-                            else -> {}
+                        // Players is open on a brand-new mabar (host marks who arrived) and folds as soon as
+                        // matches are generated, so the live match stays the main thing.
+                        var playersOpen by remember { mutableStateOf<Boolean?>(null) }
+                        val open = playersOpen ?: state.isFresh
+                        val players: @Composable () -> Unit = {
+                            PlayersSection(state, viewModel, open) { playersOpen = !open }
                         }
+                        if (state.isFresh) players()
+                        MatchesSection(
+                            state = state,
+                            repository = repository,
+                            onOpenSelectPlayers = onOpenSelectPlayers,
+                            onOpenLive = onOpenLive,
+                            viewModel = viewModel,
+                            onGenerated = { playersOpen = false }
+                        )
+                        if (!state.isFresh) players()
                     }
                 }
 
@@ -335,59 +352,288 @@ private fun SpinningTennisBall() {
     }
 }
 
+/** Dot with an expanding ring; the ring only runs while a match is actually live. */
 @Composable
-private fun CurrentMatchSection(match: MatchUi, number: Int, repository: SessionRepository, onOpenLive: (UUID) -> Unit) {
-    val score by androidx.compose.runtime.produceState<Pair<Int, Int>?>(initialValue = null, match.match.id) {
-        repository.observeGamesScore(match.match).collect { value = it }
-    }
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Row(horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text("MATCH #$number", fontFamily = GoogleSans, fontWeight = FontWeight.Bold, fontSize = 11.sp, color = Theme.textSecondary)
-            StatusPill(text = "LIVE", filled = true)
+private fun PulsingDot(pulsing: Boolean) {
+    val t = rememberInfiniteTransition(label = "pulse")
+    val progress by t.animateFloat(
+        initialValue = 0f, targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(1400, easing = LinearEasing), RepeatMode.Restart), label = "ring"
+    )
+    Box(modifier = Modifier.size(20.dp), contentAlignment = Alignment.Center) {
+        if (pulsing) {
+            Box(
+                Modifier
+                    .size(20.dp)
+                    .graphicsLayer { scaleX = 0.4f + 0.6f * progress; scaleY = 0.4f + 0.6f * progress; alpha = 0.6f * (1f - progress) }
+                    .clip(CircleShape)
+                    .background(Theme.accent)
+            )
         }
-        MatchLineup(sideANames = match.sideANames, sideBNames = match.sideBNames, scoreA = score?.first, scoreB = score?.second)
-        PrimaryButton(text = "Continue Scoring", onClick = { onOpenLive(match.match.id) })
+        Box(Modifier.size(10.dp).clip(CircleShape).background(if (pulsing) Theme.accent else Theme.textSecondary.copy(alpha = 0.5f)))
     }
 }
 
+/** Pulsing placeholder shaped like the match frame, shown while matches are generated. */
 @Composable
-private fun NextMatchSection(
-    match: MatchUi,
-    number: Int,
-    onOpenSelectPlayers: (UUID, String) -> Unit,
-    onOpenLive: (UUID) -> Unit,
-    viewModel: HomeViewModel
-) {
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Row(horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text("MATCH #$number", fontFamily = GoogleSans, fontWeight = FontWeight.Bold, fontSize = 11.sp, color = Theme.textSecondary)
-            if (!match.hasAnyPlayers) {
-                StatusPill(text = "SET UP")
-            } else {
-                Text(
-                    "Edit",
-                    fontFamily = GoogleSans,
-                    fontWeight = FontWeight.SemiBold,
-                    fontSize = 12.sp,
-                    color = Theme.accent,
-                    modifier = Modifier.clickable { onOpenSelectPlayers(match.match.id, "ANY") }
+private fun MatchesSkeleton() {
+    val pulse by rememberInfiniteTransition(label = "skeleton").animateFloat(
+        initialValue = 0.05f, targetValue = 0.14f,
+        animationSpec = infiniteRepeatable(tween(700), RepeatMode.Reverse), label = "alpha"
+    )
+    val bar = Theme.textPrimary.copy(alpha = pulse)
+    HeroFrame {
+        Box(Modifier.width(90.dp).height(12.dp).clip(CircleShape).background(bar))
+        Box(Modifier.fillMaxWidth().height(86.dp).clip(SmoothCorner(14.dp)).background(bar))
+        Box(Modifier.fillMaxWidth().height(48.dp).clip(SmoothCorner(14.dp)).background(bar))
+        Box(Modifier.align(Alignment.CenterHorizontally).width(120.dp).height(12.dp).clip(CircleShape).background(bar))
+    }
+}
+
+/** The one highlighted box on the mabar card: the match that is live or about to start. */
+@Composable
+private fun HeroFrame(content: @Composable ColumnScope.() -> Unit) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .animateContentSize()
+            .clip(SmoothCorner(18.dp))
+            .background(Theme.accent.copy(alpha = 0.08f))
+            .border(1.5.dp, Theme.accent.copy(alpha = 0.7f), SmoothCorner(18.dp))
+            .padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+        content = content
+    )
+}
+
+/** Mabar roster with a Ready / Not ready switch per player, A–Z. */
+@Composable
+private fun PlayersSection(state: HomeUiState, viewModel: HomeViewModel, open: Boolean, onToggle: () -> Unit) {
+    val players = state.roster.sortedBy { it.name.lowercase() }
+    Column(modifier = Modifier.animateContentSize(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth().clip(SmoothCorner(8.dp)).clickable(onClick = onToggle).padding(vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                "PLAYERS · ${state.readyCount}/${players.size} READY",
+                fontFamily = GoogleSans, fontWeight = FontWeight.Bold, fontSize = 11.sp, color = Theme.textSecondary,
+                modifier = Modifier.weight(1f)
+            )
+            Icon(
+                if (open) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
+                contentDescription = if (open) "Hide players" else "Show players",
+                tint = Theme.textSecondary, modifier = Modifier.size(20.dp)
+            )
+        }
+        if (!open) return@Column
+        if (players.isEmpty()) {
+            Text("No players yet. Use Manage Players to add some.", fontFamily = GoogleSans, fontSize = 13.sp, color = Theme.textSecondary)
+        }
+        players.forEach { p ->
+            val playing = p.sessionPlayer.state == com.matchpoint.app.domain.SessionPlayerState.PLAYING
+            val ready = p.sessionPlayer.state != com.matchpoint.app.domain.SessionPlayerState.REGISTERED
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(p.name, fontFamily = GoogleSans, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, color = Theme.textPrimary)
+                    Text(
+                        if (playing) "Playing" else if (ready) "Ready" else "Not ready",
+                        fontFamily = GoogleSans, fontSize = 12.sp,
+                        color = if (ready) Theme.accent else Theme.textSecondary
+                    )
+                }
+                com.matchpoint.app.ui.theme.ThemedSwitch(
+                    checked = ready,
+                    enabled = !playing,
+                    onCheckedChange = { viewModel.setPlayerReady(p.sessionPlayer.playerId, it) }
                 )
             }
         }
-        MatchLineup(
-            sideANames = match.sideANames,
-            sideBNames = match.sideBNames,
-            onSelectSideA = { onOpenSelectPlayers(match.match.id, "A") },
-            onSelectSideB = { onOpenSelectPlayers(match.match.id, "B") },
-            modifier = Modifier.padding(bottom = 4.dp)
+    }
+}
+
+/**
+ * The match area of the mabar card: one framed box holding the live match (or, when idle, the
+ * match about to start) with its CTA, plus a folded "See next match" list of the next 5 drafts.
+ * Re-generate and Custom match live in the box's three-dot menu. A brand-new mabar (no drafts
+ * filled yet) shows just the Generate / Custom buttons instead.
+ */
+@Composable
+private fun MatchesSection(
+    state: HomeUiState,
+    repository: SessionRepository,
+    onOpenSelectPlayers: (UUID, String) -> Unit,
+    onOpenLive: (UUID) -> Unit,
+    viewModel: HomeViewModel,
+    onGenerated: () -> Unit
+) {
+    var confirmRegenerate by remember { mutableStateOf(false) }
+    var customDialog by remember { mutableStateOf(false) }
+    var nextOpen by remember { mutableStateOf(false) }
+    var scoring by remember { mutableStateOf<MatchUi?>(null) }
+    val required = state.draftType.requiredPlayerCount
+
+    val generate = { if (state.hasPlannedPlayers) confirmRegenerate = true else { viewModel.generateMatches(); onGenerated() } }
+    val live = state.liveMatch
+    val top = if (live == null) state.drafts.firstOrNull() else null
+    val queue = (if (live == null) state.drafts.drop(1) else state.drafts).take(5)
+
+    val generating by viewModel.generating.collectAsState()
+    androidx.compose.animation.Crossfade(
+        targetState = generating,
+        animationSpec = androidx.compose.animation.core.tween(300),
+        label = "matches"
+    ) { busy ->
+        if (busy) MatchesSkeleton() else Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+    if (state.isFresh) {
+        Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            PrimaryButton(text = "Generate matches", enabled = state.canGenerate, onClick = generate)
+            GhostButton(text = "Create custom match", onClick = { customDialog = true })
+        }
+    } else {
+        val main = live ?: top
+        if (main != null) {
+            val score by androidx.compose.runtime.produceState<Pair<Int, Int>?>(initialValue = null, main.match.id, live != null) {
+                if (live != null) repository.observeGamesScore(main.match).collect { value = it }
+            }
+            HeroFrame {
+                Row(horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                        PulsingDot(pulsing = live != null)
+                        Text("LIVE MATCH", style = themeTitle(15.sp), color = Theme.textPrimary)
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        var menuOpen by remember { mutableStateOf(false) }
+                        Box {
+                            IconButton(onClick = { menuOpen = true }, modifier = Modifier.size(32.dp).clip(CircleShape)) {
+                                Icon(Icons.Default.MoreHoriz, contentDescription = "Match options", tint = Theme.textSecondary, modifier = Modifier.size(18.dp))
+                            }
+                            DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                                if (top != null) {
+                                    DropdownMenuItem(text = { Text("Edit match") }, onClick = { menuOpen = false; onOpenSelectPlayers(top.match.id, "ANY") })
+                                    DropdownMenuItem(text = { Text("Finish with final score") }, enabled = top.isReadyToStart, onClick = { menuOpen = false; scoring = top })
+                                    if (state.drafts.size > 1) {
+                                        DropdownMenuItem(text = { Text("Remove match", color = Theme.danger) }, onClick = { menuOpen = false; viewModel.removeDraft(top.match) })
+                                    }
+                                    androidx.compose.material3.HorizontalDivider()
+                                }
+                                DropdownMenuItem(
+                                    text = { Text(if (state.hasPlannedPlayers) "Re-generate matches" else "Generate matches") },
+                                    enabled = state.canGenerate,
+                                    onClick = { menuOpen = false; generate() }
+                                )
+                                DropdownMenuItem(text = { Text("Create custom match") }, onClick = { menuOpen = false; customDialog = true })
+                            }
+                        }
+                    }
+                }
+                if (live != null) {
+                    MatchLineup(sideANames = main.sideANames, sideBNames = main.sideBNames, scoreA = score?.first, scoreB = score?.second)
+                    PrimaryButton(text = "Continue Scoring", onClick = { onOpenLive(main.match.id) })
+                } else {
+                    MatchLineup(
+                        sideANames = main.sideANames,
+                        sideBNames = main.sideBNames,
+                        modifier = Modifier.padding(bottom = 4.dp)
+                    )
+                    PrimaryButton(
+                        text = "Start mabar now",
+                        enabled = main.isReadyToStart,
+                        onClick = { viewModel.startMatch(main.match, onStarted = onOpenLive) }
+                    )
+                }
+
+                if (queue.isNotEmpty()) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().clip(SmoothCorner(8.dp)).clickable { nextOpen = !nextOpen }.padding(vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.Center
+                    ) {
+                        Text("See next match", fontFamily = GoogleSans, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, color = Theme.textSecondary)
+                        Icon(
+                            if (nextOpen) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
+                            contentDescription = null, tint = Theme.textSecondary, modifier = Modifier.size(20.dp)
+                        )
+                    }
+                    if (nextOpen) {
+                        queue.forEach { draft ->
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    if (draft.hasAnyPlayers) "${draft.sideANames.joinToString(" - ")}  vs  ${draft.sideBNames.joinToString(" - ")}" else "No players yet",
+                                    fontFamily = GoogleSans, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, color = Theme.textPrimary,
+                                    modifier = Modifier.weight(1f).clickable { onOpenSelectPlayers(draft.match.id, "ANY") }
+                                )
+                                var rowMenu by remember { mutableStateOf(false) }
+                                Box {
+                                    IconButton(onClick = { rowMenu = true }, modifier = Modifier.size(32.dp).clip(CircleShape)) {
+                                        Icon(Icons.Default.MoreHoriz, contentDescription = "Match options", tint = Theme.textSecondary, modifier = Modifier.size(18.dp))
+                                    }
+                                    DropdownMenu(expanded = rowMenu, onDismissRequest = { rowMenu = false }) {
+                                        DropdownMenuItem(text = { Text("Edit") }, onClick = { rowMenu = false; onOpenSelectPlayers(draft.match.id, "ANY") })
+                                        DropdownMenuItem(text = { Text("Finish with final score") }, enabled = draft.isReadyToStart, onClick = { rowMenu = false; scoring = draft })
+                                        DropdownMenuItem(text = { Text("Remove", color = Theme.danger) }, onClick = { rowMenu = false; viewModel.removeDraft(draft.match) })
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+        }
+    }
+    if (!state.canGenerate && (state.isFresh || state.drafts.isEmpty())) {
+        Text(
+            "Mark at least $required players as Ready to generate matches.",
+            fontFamily = GoogleSans, fontSize = 12.sp, color = Theme.textSecondary,
+            textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth()
         )
-        PrimaryButton(
-            text = "Start mabar now",
-            enabled = match.isReadyToStart,
-            onClick = { viewModel.startMatch(match.match, onStarted = onOpenLive) }
+    }
+
+    scoring?.let { m ->
+        com.matchpoint.app.ui.common.FinalScoreDialog(
+            sideANames = m.sideANames,
+            sideBNames = m.sideBNames,
+            initialA = 0,
+            initialB = 0,
+            onDismiss = { scoring = null },
+            onConfirm = { a, b -> scoring = null; viewModel.finishWithScore(m.match, a, b) }
+        )
+    }
+    if (confirmRegenerate) {
+        AlertDialog(
+            onDismissRequest = { confirmRegenerate = false },
+            title = { Text("Re-generate matches?") },
+            text = { Text("All upcoming matches will be replaced with a new set, including ones you edited or added. Live and finished matches stay.") },
+            confirmButton = { TextButton(onClick = { confirmRegenerate = false; viewModel.generateMatches(); onGenerated() }) { Text("Re-generate") } },
+            dismissButton = { TextButton(onClick = { confirmRegenerate = false }) { Text("Cancel") } }
+        )
+    }
+    if (customDialog) {
+        AlertDialog(
+            onDismissRequest = { customDialog = false },
+            title = { Text("Custom match") },
+            text = { Text("Add an empty match, then pick its players and sides.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    customDialog = false
+                    viewModel.addCustomMatch(com.matchpoint.app.domain.MatchType.DOUBLES) { onOpenSelectPlayers(it, "ANY") }
+                }) { Text("Doubles (4)") }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    customDialog = false
+                    viewModel.addCustomMatch(com.matchpoint.app.domain.MatchType.SINGLES) { onOpenSelectPlayers(it, "ANY") }
+                }) { Text("Singles (2)") }
+            }
         )
     }
 }
+
 
 /** Side-by-side TEAM A / VS(or score) / TEAM B card — matches iOS's `matchLineup`. */
 @Composable
@@ -546,7 +792,7 @@ private fun ScoreboardSection(state: HomeUiState, onOpenMatchDetail: (UUID) -> U
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
                             Text(
-                                "M${i + 1}  ${m.sideANames.joinToString("&")} vs ${m.sideBNames.joinToString("&")}",
+                                "M${i + 1}  ${m.sideANames.joinToString(" - ")} vs ${m.sideBNames.joinToString(" - ")}",
                                 fontFamily = GoogleSans,
                                 fontSize = 13.sp,
                                 color = Theme.textPrimary,

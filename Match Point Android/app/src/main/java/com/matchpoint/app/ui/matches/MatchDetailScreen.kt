@@ -26,6 +26,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.matchpoint.app.data.deuceMode
 import com.matchpoint.app.domain.MatchType
 import com.matchpoint.app.domain.Side
 import com.matchpoint.app.repository.SessionRepository
@@ -91,7 +92,7 @@ fun MatchDetailScreen(
                     HorizontalDivider(color = Theme.cardBorder)
                     DetailRow("Started serve", state.serverName ?: "—")
                     HorizontalDivider(color = Theme.cardBorder)
-                    DetailRow("Deuce & Advantage", if (match.deuceAdvantageEnabled) "On" else "Off")
+                    DetailRow("At 40-40", match.deuceMode.label)
                 }
             }
         }
@@ -101,7 +102,7 @@ fun MatchDetailScreen(
 @Composable
 private fun TeamBlock(names: List<String>, isWinner: Boolean) {
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Text(names.joinToString(" & "), style = themeTitle(18.sp), color = Theme.textPrimary)
+        Text(names.joinToString(" - "), style = themeTitle(18.sp), color = Theme.textPrimary)
         if (isWinner) Text(" 🏆", fontFamily = GoogleSans, fontSize = 14.sp)
     }
 }

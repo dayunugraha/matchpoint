@@ -18,7 +18,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.util.UUID
 
-data class SelectablePlayer(val id: UUID, val name: String, val side: Side?)
+data class SelectablePlayer(val id: UUID, val name: String, val side: Side?, val ready: Boolean)
 
 data class SelectPlayersUiState(
     val match: MatchEntity? = null,
@@ -58,16 +58,12 @@ class SelectPlayersViewModel(
                 val selection = override ?: baseSelection
 
                 val nameOf = { id: UUID -> players.firstOrNull { it.id == id }?.name ?: "?" }
-                val registeredIds = sessionPlayers.map { it.playerId }.toSet()
-                val availableIds = sessionPlayers.filter { it.state == SessionPlayerState.AVAILABLE }.map { it.playerId }.toSet()
-                val neverRegisteredIds = players.map { it.id }.filter { it !in registeredIds }
-                // Candidates: currently-available session players, anyone never registered to this
-                // session at all (a brand new session's roster starts empty), plus anyone already
-                // assigned locally (covers the match's own participants, whose row state is PLAYING).
-                val candidateIds = (availableIds + neverRegisteredIds + selection.keys).distinct()
-
-                val selectable = candidateIds.map { id -> SelectablePlayer(id, nameOf(id), selection[id]) }
-                    .sortedBy { it.name.lowercase() }
+                // Everyone registered to this mabar, Ready or not (the match's own participants are
+                // PLAYING; players PLAYING in another draft are busy and left out).
+                val candidates = sessionPlayers.filter { it.state != SessionPlayerState.PLAYING || it.playerId in selection.keys }
+                val selectable = candidates.map { sp ->
+                    SelectablePlayer(sp.playerId, nameOf(sp.playerId), selection[sp.playerId], ready = sp.state != SessionPlayerState.REGISTERED)
+                }.sortedBy { it.name.lowercase() }
 
                 SelectPlayersUiState(match = match, requiredPerSide = match.type.requiredPlayerCount / 2, players = selectable)
             }
@@ -77,6 +73,7 @@ class SelectPlayersViewModel(
     /** Cycles a player: unassigned -> preferred/first-open side -> other side -> unassigned. */
     fun togglePlayer(playerId: UUID) {
         val state = uiState.value
+        state.players.firstOrNull { it.id == playerId }?.let { if (!it.ready && it.side == null) return } ?: return
         val current = state.players.associate { it.id to it.side }.toMutableMap()
         val currentSide = current[playerId]
 
@@ -91,12 +88,6 @@ class SelectPlayersViewModel(
 
         if (next == null) current.remove(playerId) else current[playerId] = next
         selectionOverride.value = current.filterValues { it != null }.mapValues { it.value!! }
-    }
-
-    fun addNewPlayer(name: String) {
-        val sessionId = uiState.value.match?.sessionId ?: return
-        if (name.isBlank()) return
-        viewModelScope.launch { repository.addNewPlayerAsAvailable(name.trim(), sessionId) }
     }
 
     fun save(onSaved: () -> Unit) {

@@ -26,7 +26,7 @@ data class RecordMatchUiState(
         players.count { it.side == Side.A } == requiredPerSide &&
             players.count { it.side == Side.B } == requiredPerSide &&
             scoreA.toIntOrNull() != null && scoreB.toIntOrNull() != null &&
-            scoreA.toIntOrNull() != scoreB.toIntOrNull()
+            (scoreA.toIntOrNull() != 0 || scoreB.toIntOrNull() != 0)
 }
 
 class RecordMatchViewModel(
@@ -115,7 +115,7 @@ class RecordMatchViewModel(
                     sideBPlayerIds = sideB,
                     scoreA = scoreAInt,
                     scoreB = scoreBInt,
-                    deuceAdvantageEnabled = true,
+                    deuceMode = com.matchpoint.app.domain.DeuceMode.ADVANTAGE,
                     firstToGames = maxOf(scoreAInt, scoreBInt)
                 )
             }

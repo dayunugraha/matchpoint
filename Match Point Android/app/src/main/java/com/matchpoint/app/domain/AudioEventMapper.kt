@@ -12,7 +12,7 @@ object AudioEventMapper {
         before: MatchState,
         after: MatchState,
         firstToGames: Int,
-        deuceAdvantageEnabled: Boolean,
+        deuceMode: DeuceMode,
         currentServerSide: Side
     ): List<String> {
         // A game was just won. "game" plays immediately; the game tally reads out after a
@@ -30,14 +30,21 @@ object AudioEventMapper {
         // Tied at 40+. "Deuce" specifically implies win-by-2 advantage scoring, so it's
         // only accurate when Deuce & Advantage is on — otherwise the tie is "forty all".
         if (after.pointsA == after.pointsB && after.pointsA >= 3) {
-            if (!deuceAdvantageEnabled) return listOf("forty_all")
+            if (deuceMode == DeuceMode.SUDDEN_DEATH) return listOf("sudden_death")
+            if (deuceMode == DeuceMode.ONE_IN_OUT) return listOf(if (after.pointsA == 3) "deuce" else "sudden_death")
             val cameFromAdvantage = before.pointsA != before.pointsB && before.pointsA >= 3 && before.pointsB >= 3
             return listOf(if (cameFromAdvantage) "back_to_deuce" else "deuce")
         }
 
-        if (matchPointSide(after, firstToGames, deuceAdvantageEnabled) != null) return listOf("match_point")
+        if (matchPointSide(after, firstToGames, deuceMode) != null) return listOf("match_point")
 
-        if (deuceAdvantageEnabled && after.gameDisplay.advantageSide != null) return listOf("advantage")
+        if (deuceMode == DeuceMode.ADVANTAGE && after.gameDisplay.advantageSide != null) return listOf("advantage")
+
+        when (after.gameDisplay.note) {
+            DeuceNote.ONE_IN -> return listOf("one_in")
+            DeuceNote.ONE_OUT -> return listOf("one_out")
+            else -> {}
+        }
 
         return normalScoreFilenames(after.pointsA, after.pointsB, currentServerSide)
     }
@@ -51,17 +58,17 @@ object AudioEventMapper {
     private val matchWonVariants = listOf("congratulations", "what_a_match", "ggwp")
 
     /** The side for whom the resulting state means "win the next point and the match is over". */
-    private fun matchPointSide(after: MatchState, firstToGames: Int, deuceAdvantageEnabled: Boolean): Side? {
+    private fun matchPointSide(after: MatchState, firstToGames: Int, deuceMode: DeuceMode): Side? {
         val display = after.gameDisplay
         display.advantageSide?.let { advantageSide ->
             val games = if (advantageSide == Side.A) after.gamesA else after.gamesB
             return if (games == firstToGames - 1) advantageSide else null
         }
         if (after.gamesA == firstToGames - 1 &&
-            TennisScoringEngine.pointOutcome(after.pointsA + 1, after.pointsB, deuceAdvantageEnabled) == Side.A
+            TennisScoringEngine.pointOutcome(after.pointsA + 1, after.pointsB, deuceMode) == Side.A
         ) return Side.A
         if (after.gamesB == firstToGames - 1 &&
-            TennisScoringEngine.pointOutcome(after.pointsA, after.pointsB + 1, deuceAdvantageEnabled) == Side.B
+            TennisScoringEngine.pointOutcome(after.pointsA, after.pointsB + 1, deuceMode) == Side.B
         ) return Side.B
         return null
     }

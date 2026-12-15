@@ -22,6 +22,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
@@ -106,7 +107,8 @@ fun DangerButton(
 fun ThemedSwitch(
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true
 ) {
     val trackWidth = 64.dp
     val trackHeight = 32.dp
@@ -120,11 +122,13 @@ fun ThemedSwitch(
 
     Box(
         modifier = modifier
+            .alpha(if (enabled) 1f else 0.4f)
             .width(trackWidth)
             .height(trackHeight)
             .clip(SmoothCorner(trackHeight / 2))
             .background(Theme.cardFill)
             .clickable(
+                enabled = enabled,
                 indication = null,
                 interactionSource = remember { MutableInteractionSource() },
                 onClick = { onCheckedChange(!checked) }

@@ -25,6 +25,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.matchpoint.app.BuildConfig
 import com.matchpoint.app.backend.UpdateState
 import com.matchpoint.app.ui.match.MixioRemoteInput
 import com.matchpoint.app.ui.match.VolumeKeyBridge
@@ -46,7 +47,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         container = AppContainer.get(applicationContext)
-        container.wearEngineManager.connect() // no-op if already connecting/connected; revives after a finish()
+        if (BuildConfig.PERSONAL_FEATURES) container.wearEngineManager.connect() // no-op if already connecting/connected; revives after a finish()
         enableEdgeToEdge()
 
         setContent {
@@ -63,6 +64,14 @@ class MainActivity : ComponentActivity() {
                     if (isRegistered) {
                         container.registrationRepository.ensureSessionAndTouchInstallation()
                         container.releaseRepository.checkForUpdateOnce()
+                    }
+                }
+
+                // Ends the active mabar once its end time passes (waits for any live match). Only runs while the app is open.
+                LaunchedEffect(Unit) {
+                    while (true) {
+                        container.repository.endSessionIfDue()
+                        kotlinx.coroutines.delay(15_000)
                     }
                 }
 

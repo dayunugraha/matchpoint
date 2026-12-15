@@ -18,6 +18,7 @@ data class RosterPlayerUi(val sessionPlayer: SessionPlayerEntity, val name: Stri
 
 data class SessionRosterUiState(
     val roster: List<RosterPlayerUi> = emptyList(),
+    val lockedPlayerIds: Set<UUID> = emptySet(),
     val unregisteredRosterPlayers: List<PlayerEntity> = emptyList()
 )
 
@@ -28,11 +29,13 @@ class SessionRosterViewModel(
 
     val uiState: StateFlow<SessionRosterUiState> = combine(
         repository.observeSessionPlayers(sessionId),
-        repository.observeAllPlayers()
-    ) { sessionPlayers, players ->
+        repository.observeAllPlayers(),
+        repository.observeLockedPlayerIds(sessionId)
+    ) { sessionPlayers, players, locked ->
         val nameOf = { id: UUID -> players.firstOrNull { it.id == id }?.name ?: "?" }
         val registeredIds = sessionPlayers.map { it.playerId }.toSet()
         SessionRosterUiState(
+            lockedPlayerIds = locked,
             roster = sessionPlayers.map { RosterPlayerUi(it, nameOf(it.playerId)) }.sortedBy { it.name.lowercase() },
             unregisteredRosterPlayers = players.filter { it.id !in registeredIds }.sortedBy { it.name.lowercase() }
         )
@@ -40,11 +43,11 @@ class SessionRosterViewModel(
 
     fun addNewPlayer(name: String) {
         if (name.isBlank()) return
-        viewModelScope.launch { repository.addNewPlayerAsAvailable(name.trim(), sessionId) }
+        viewModelScope.launch { repository.addNewPlayer(name.trim(), sessionId) }
     }
 
     fun registerExisting(playerId: UUID) {
-        viewModelScope.launch { repository.registerExistingPlayerAsAvailable(playerId, sessionId) }
+        viewModelScope.launch { repository.registerExistingPlayer(playerId, sessionId) }
     }
 
     fun toggleAvailable(sessionPlayer: SessionPlayerEntity) {
@@ -53,8 +56,13 @@ class SessionRosterViewModel(
         }
     }
 
-    fun unregister(sessionPlayer: SessionPlayerEntity) {
-        viewModelScope.launch { repository.unregisterPlayer(sessionPlayer) }
+    /** Names of the draft matches' count this removal would empty — drives the confirm dialog. */
+    fun draftMatchCount(sessionPlayer: SessionPlayerEntity, onResult: (Int) -> Unit) {
+        viewModelScope.launch { onResult(repository.draftMatchesWithPlayer(sessionId, sessionPlayer.playerId).size) }
+    }
+
+    fun remove(sessionPlayer: SessionPlayerEntity) {
+        viewModelScope.launch { repository.removeFromSession(sessionPlayer) }
     }
 
     class Factory(private val repository: SessionRepository, private val sessionId: UUID) : ViewModelProvider.Factory {

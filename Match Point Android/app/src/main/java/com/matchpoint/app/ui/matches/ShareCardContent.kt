@@ -231,7 +231,7 @@ private fun ShareCardMatchRow(m: HistoryMatchUi, number: Int) {
 private fun ShareCardTeamRow(names: List<String>, score: Int?, isWinner: Boolean) {
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
         Text(
-            names.joinToString(" & "),
+            names.joinToString(" - "),
             fontFamily = GoogleSans,
             fontWeight = if (isWinner) FontWeight.Bold else FontWeight.Normal,
             fontSize = 21.sp,
