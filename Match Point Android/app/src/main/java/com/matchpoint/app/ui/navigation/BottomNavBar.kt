@@ -33,7 +33,8 @@ fun BottomNavBar(
     items: List<BottomNavItem>,
     selectedRoute: String?,
     onSelect: (String) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    dotRoute: String? = null
 ) {
     Row(
         modifier = modifier
@@ -55,11 +56,18 @@ fun BottomNavBar(
                     )
                     .padding(horizontal = 12.dp, vertical = 2.dp)
             ) {
-                Image(
-                    painter = painterResource(if (selected) item.activeIcon else item.inactiveIcon),
-                    contentDescription = item.label,
-                    modifier = Modifier.size(30.dp)
-                )
+                androidx.compose.foundation.layout.Box {
+                    Image(
+                        painter = painterResource(if (selected) item.activeIcon else item.inactiveIcon),
+                        contentDescription = item.label,
+                        modifier = Modifier.size(30.dp)
+                    )
+                    if (item.route == dotRoute) {
+                        androidx.compose.foundation.layout.Box(
+                            Modifier.align(Alignment.TopEnd).size(9.dp).background(Theme.accent, androidx.compose.foundation.shape.CircleShape)
+                        )
+                    }
+                }
                 Spacer(Modifier.height(1.dp))
                 Text(
                     item.label,

@@ -102,6 +102,7 @@ import java.util.UUID
 fun HomeScreen(
     repository: SessionRepository,
     preferences: AppPreferences,
+    updateBanner: @Composable () -> Unit,
     onOpenLive: (UUID) -> Unit,
     onOpenSelectPlayers: (UUID, String) -> Unit,
     onOpenMatchDetail: (UUID) -> Unit,
@@ -143,6 +144,7 @@ fun HomeScreen(
     ) { snackbarPadding ->
     Column(modifier = Modifier.fillMaxSize().padding(snackbarPadding).padding(horizontal = 16.dp)) {
         if (session == null) {
+            updateBanner()
             HomeHeader(userName)
             Box(modifier = Modifier.fillMaxSize()) {
                 Column(modifier = Modifier.fillMaxSize()) {
@@ -162,7 +164,13 @@ fun HomeScreen(
             }
         } else {
             LazyColumn(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                item { HomeHeader(userName) }
+                item {
+                    Column {
+                        // Hidden while a match is live so the host isn't distracted.
+                        if (state.liveMatch == null) updateBanner()
+                        HomeHeader(userName)
+                    }
+                }
                 item {
                     Column(
                         modifier = Modifier

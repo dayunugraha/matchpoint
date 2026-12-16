@@ -103,7 +103,9 @@ class MainActivity : ComponentActivity() {
                                     preferences = container.preferences,
                                     backupService = container.backupService,
                                     wearEngineManager = container.wearEngineManager,
-                                    registrationRepository = container.registrationRepository
+                                    registrationRepository = container.registrationRepository,
+                                    update = (updateState as? UpdateState.UpdateAvailable)?.takeIf { !it.isMandatory },
+                                    onUpdate = { (updateState as? UpdateState.UpdateAvailable)?.let { openApkUrl(it.apkUrl) } }
                                 )
                             } else {
                                 val registrationViewModel: RegistrationViewModel =
@@ -115,7 +117,9 @@ class MainActivity : ComponentActivity() {
                     }
                 }
 
-                (updateState as? UpdateState.UpdateAvailable)?.let { available ->
+                // Optional updates are advertised inside the app (banner + Settings); only a
+                // mandatory one still blocks with a dialog.
+                (updateState as? UpdateState.UpdateAvailable)?.takeIf { it.isMandatory }?.let { available ->
                     var dismissed by remember(available) { mutableStateOf(false) }
                     if (!dismissed) {
                         UpdateDialog(

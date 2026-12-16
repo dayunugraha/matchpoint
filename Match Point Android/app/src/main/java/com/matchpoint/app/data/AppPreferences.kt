@@ -33,6 +33,22 @@ class AppPreferences(context: Context) {
         _userEmail.value = m
     }
 
+    /** versionCode of the update whose Home banner was closed / whose Settings card was seen. */
+    private val _dismissedUpdate = MutableStateFlow(prefs.getInt(KEY_UPDATE_DISMISSED, 0))
+    val dismissedUpdate: StateFlow<Int> = _dismissedUpdate
+    private val _seenUpdate = MutableStateFlow(prefs.getInt(KEY_UPDATE_SEEN, 0))
+    val seenUpdate: StateFlow<Int> = _seenUpdate
+
+    fun dismissUpdate(versionCode: Int) {
+        prefs.edit().putInt(KEY_UPDATE_DISMISSED, versionCode).apply()
+        _dismissedUpdate.value = versionCode
+    }
+
+    fun markUpdateSeen(versionCode: Int) {
+        prefs.edit().putInt(KEY_UPDATE_SEEN, versionCode).apply()
+        _seenUpdate.value = versionCode
+    }
+
     private val _courtTheme = MutableStateFlow(readCourtTheme())
     val courtTheme: StateFlow<CourtTheme> = _courtTheme
 
@@ -74,6 +90,8 @@ class AppPreferences(context: Context) {
         private const val KEY_DEUCE = "default_deuce_advantage_enabled"
         private const val KEY_DEUCE_MODE = "default_deuce_mode"
         private const val KEY_ANNOUNCER = "announcer_enabled"
+        private const val KEY_UPDATE_DISMISSED = "update_dismissed_code"
+        private const val KEY_UPDATE_SEEN = "update_seen_code"
         private const val KEY_USER_NAME = "user_name"
         private const val KEY_USER_EMAIL = "user_email"
         private const val KEY_COURT_THEME = "selected_theme"

@@ -1,5 +1,6 @@
 package com.matchpoint.app.ui.navigation
 
+import androidx.compose.runtime.collectAsState
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
@@ -57,13 +58,22 @@ fun RootNavGraph(
     preferences: AppPreferences,
     backupService: BackupService,
     wearEngineManager: WearEngineManager,
-    registrationRepository: com.matchpoint.app.backend.RegistrationRepository
+    registrationRepository: com.matchpoint.app.backend.RegistrationRepository,
+    /** A non-mandatory update to advertise, or null. */
+    update: com.matchpoint.app.backend.UpdateState.UpdateAvailable?,
+    onUpdate: () -> Unit
 ) {
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route
     val showBottomBar = currentRoute in Routes.bottomTabs
     val tabs = tabs(LocalCourtTheme.current)
+
+    val dismissedUpdate by preferences.dismissedUpdate.collectAsState()
+    val seenUpdate by preferences.seenUpdate.collectAsState()
+    androidx.compose.runtime.LaunchedEffect(currentRoute, update?.versionCode) {
+        if (currentRoute == Routes.SETTINGS && update != null) preferences.markUpdateSeen(update.versionCode)
+    }
 
     Scaffold(
         containerColor = Color.Transparent,
@@ -77,6 +87,7 @@ fun RootNavGraph(
                 BottomNavBar(
                     items = tabs,
                     selectedRoute = currentRoute,
+                    dotRoute = Routes.SETTINGS.takeIf { update != null && update.versionCode > seenUpdate },
                     onSelect = { route ->
                         navController.navigate(route) {
                             popUpTo(Routes.HOME) { saveState = true }
@@ -112,6 +123,11 @@ fun RootNavGraph(
                 Box(tabModifier) { HomeScreen(
                     repository = repository,
                     preferences = preferences,
+                    updateBanner = {
+                        if (update != null && update.versionCode > dismissedUpdate) {
+                            com.matchpoint.app.ui.update.UpdateNotice(update, onUpdate, onClose = { preferences.dismissUpdate(update.versionCode) })
+                        }
+                    },
                     onOpenLive = { navController.navigate(Routes.liveMatch(it)) },
                     onOpenSelectPlayers = { matchId, side -> navController.navigate(Routes.selectPlayers(matchId, side)) },
                     onOpenMatchDetail = { navController.navigate(Routes.matchDetail(it)) },
@@ -146,7 +162,10 @@ fun RootNavGraph(
                 ) }
             }
             composable(Routes.SETTINGS) {
-                Box(tabModifier) { SettingsScreen(preferences = preferences, backupService = backupService, wearEngineManager = wearEngineManager, registrationRepository = registrationRepository) }
+                Box(tabModifier) { SettingsScreen(preferences = preferences, backupService = backupService, wearEngineManager = wearEngineManager, registrationRepository = registrationRepository,
+                    updateCard = {
+                        if (update != null) com.matchpoint.app.ui.update.UpdateCard(update, onUpdate, modifier = Modifier.padding(bottom = 20.dp))
+                    }) }
             }
             composable(
                 route = Routes.LIVE_MATCH,

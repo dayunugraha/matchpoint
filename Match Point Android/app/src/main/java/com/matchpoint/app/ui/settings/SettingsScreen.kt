@@ -72,7 +72,8 @@ fun SettingsScreen(
     preferences: AppPreferences,
     backupService: BackupService,
     wearEngineManager: WearEngineManager,
-    registrationRepository: com.matchpoint.app.backend.RegistrationRepository
+    registrationRepository: com.matchpoint.app.backend.RegistrationRepository,
+    updateCard: @Composable () -> Unit
 ) {
     val defaultType by preferences.defaultMatchType.collectAsState()
     val defaultDeuce by preferences.defaultDeuceMode.collectAsState()
@@ -196,6 +197,7 @@ fun SettingsScreen(
         }
     ) { padding ->
         Column(modifier = Modifier.fillMaxSize().padding(padding).padding(16.dp).verticalScroll(rememberScrollState())) {
+            updateCard()
             Text("PROFILE", fontFamily = GoogleSans, fontWeight = FontWeight.Bold, fontSize = 12.sp, color = Theme.textSecondary, modifier = Modifier.padding(bottom = 8.dp))
             GlassCard(modifier = Modifier.fillMaxWidth()) {
                 Row(
