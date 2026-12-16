@@ -84,6 +84,9 @@ data class MatchEntity(
     val manualServerOverrideGameIndex: Int?
 )
 
+/** History order and M-numbers follow this: M1 is the match that started first. */
+val MatchEntity.playedAt: Long get() = startedAt ?: finishedAt ?: 0L
+
 @Entity(
     tableName = "match_participants",
     foreignKeys = [

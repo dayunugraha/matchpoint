@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import com.matchpoint.app.data.playedAt
 import com.matchpoint.app.data.deuceMode
 import com.matchpoint.app.ui.theme.SmoothCorner
 import androidx.compose.animation.animateContentSize
@@ -827,6 +828,7 @@ private fun ScoreboardSection(state: HomeUiState, onOpenMatchDetail: (UUID) -> U
             }
         } else {
             val ordered = state.matches.filter { it.match.status == MatchStatus.LIVE || it.match.status == MatchStatus.COMPLETED }
+                .sortedBy { it.match.playedAt }
             if (ordered.isEmpty()) {
                 ScoreboardEmptyState("No matches yet in this mabar.")
             } else {

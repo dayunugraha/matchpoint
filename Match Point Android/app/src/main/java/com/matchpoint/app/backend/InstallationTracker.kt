@@ -58,6 +58,29 @@ class InstallationTracker(context: Context, private val backend: SupabaseBackend
         }
     }
 
+    /**
+     * One row per installation per day (the primary key rejects repeats), which is what DAU /
+     * retention queries count. Best-effort: a failure (offline, table not created yet) is only logged.
+     */
+    suspend fun recordDailyActivity(userId: String) {
+        try {
+            // A plain insert: an upsert would also need read access to the table, which the app
+            // deliberately doesn't have. A second open on the same day just hits the primary key.
+            backend.client.postgrest.from("daily_activity").insert(
+                DailyActivityRow(
+                    installationId = installationId,
+                    day = java.time.LocalDate.now().toString(),
+                    userId = userId,
+                    appVersion = BuildConfig.VERSION_NAME
+                )
+            )
+        } catch (e: Exception) {
+            // First line only: the full exception text includes the request's auth header.
+            val reason = e.message?.lineSequence()?.firstOrNull().orEmpty()
+            if (!reason.contains("duplicate key")) Log.w(TAG, "Failed to record daily activity: $reason")
+        }
+    }
+
     companion object {
         private const val TAG = "InstallationTracker"
         private const val PREFS_NAME = "installation_tracker"
@@ -78,4 +101,12 @@ private data class InstallationTouch(
     @SerialName("last_seen_at") val lastSeenAt: String,
     @SerialName("app_version") val appVersion: String,
     @SerialName("version_code") val versionCode: Int
+)
+
+@Serializable
+private data class DailyActivityRow(
+    @SerialName("installation_id") val installationId: String,
+    val day: String,
+    @SerialName("user_id") val userId: String,
+    @SerialName("app_version") val appVersion: String
 )

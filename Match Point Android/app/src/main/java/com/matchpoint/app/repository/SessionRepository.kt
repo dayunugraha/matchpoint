@@ -1,5 +1,6 @@
 package com.matchpoint.app.repository
 
+import com.matchpoint.app.data.playedAt
 import com.matchpoint.app.data.AppDatabase
 import com.matchpoint.app.data.MatchEntity
 import com.matchpoint.app.data.MatchParticipantEntity
@@ -677,10 +678,12 @@ class SessionRepository(private val db: AppDatabase) {
         adjustStats(match.id, newScoreA, newScoreB, newWinner, sign = 1, endedAt = match.finishedAt)
     }
 
-    suspend fun reorderCompletedMatches(orderedIds: List<UUID>) {
-        val n = orderedIds.size
-        orderedIds.forEachIndexed { index, id ->
-            matchDao.getById(id)?.let { matchDao.update(it.copy(displayOrder = n - index)) }
+    /** [orderedIds] is the wanted history order (M1 first): the matches trade their time slots. */
+    suspend fun reorderCompletedMatches(orderedIds: List<UUID>) = db.withTransaction {
+        val matches = orderedIds.mapNotNull { matchDao.getById(it) }
+        val slots = matches.sortedBy { it.playedAt }
+        matches.zip(slots).forEach { (m, slot) ->
+            matchDao.update(m.copy(startedAt = slot.startedAt, finishedAt = slot.finishedAt))
         }
     }
 

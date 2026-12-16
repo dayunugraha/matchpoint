@@ -75,7 +75,9 @@ class RegistrationRepository(
      * session is still valid and refreshes this installation's last_seen_at/app version. Not
      * meant to be called per-screen. */
     suspend fun ensureSessionAndTouchInstallation() {
-        if (ensureAuthenticated() != null) installationTracker.touchInstallation()
+        val userId = ensureAuthenticated() ?: return
+        installationTracker.touchInstallation()
+        installationTracker.recordDailyActivity(userId)
     }
 
     companion object {

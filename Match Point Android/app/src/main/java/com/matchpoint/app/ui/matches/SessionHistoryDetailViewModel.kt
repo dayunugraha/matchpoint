@@ -3,6 +3,7 @@ package com.matchpoint.app.ui.matches
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import com.matchpoint.app.data.playedAt
 import com.matchpoint.app.data.MatchEntity
 import com.matchpoint.app.data.MatchParticipantEntity
 import com.matchpoint.app.data.SessionEntity
@@ -45,7 +46,7 @@ class SessionHistoryDetailViewModel(
     ) { session, sessionPlayers, players, matches, participantsByMatch ->
         val nameOf = { id: UUID -> players.firstOrNull { it.id == id }?.name ?: "?" }
         val standings = sessionPlayers.rankedByStanding(nameOf).map { HistoryPlayerUi(it, nameOf(it.playerId)) }
-        val completed = matches.filter { it.status == MatchStatus.COMPLETED }.map { m ->
+        val completed = matches.filter { it.status == MatchStatus.COMPLETED }.sortedBy { it.playedAt }.map { m ->
             val participants = participantsByMatch[m.id].orEmpty()
             HistoryMatchUi(
                 m,
