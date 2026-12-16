@@ -129,7 +129,7 @@ fun MatchesListScreen(
                         }
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
-                            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                            Row(verticalAlignment = Alignment.Top, modifier = Modifier.weight(1f)) {
                                 Image(
                                     painter = painterResource(LocalCourtTheme.current.pastMabarBadge),
                                     contentDescription = null,
@@ -138,9 +138,11 @@ fun MatchesListScreen(
                                 Column(modifier = Modifier.padding(start = 12.dp)) {
                                     Text(row.session.name, fontFamily = GoogleSans, fontWeight = FontWeight.Bold, fontSize = 16.sp, color = Theme.textPrimary)
                                     Text(DateFormat.getDateInstance().format(Date(row.session.date)), fontFamily = GoogleSans, fontSize = 12.sp, color = Theme.textSecondary)
-                                    Text("${row.completedCount} matches", fontFamily = GoogleSans, fontSize = 12.sp, color = Theme.textSecondary)
-                                    row.topScorerText?.let {
-                                        Text("Top: $it", fontFamily = GoogleSans, fontSize = 12.sp, color = Theme.accent)
+                                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                        Text("${row.completedCount} matches", fontFamily = GoogleSans, fontSize = 12.sp, color = Theme.textSecondary)
+                                        row.topScorerText?.let {
+                                            Text("Top: $it", fontFamily = GoogleSans, fontSize = 12.sp, color = Theme.accent, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                                        }
                                     }
                                 }
                             }

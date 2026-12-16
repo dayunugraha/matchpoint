@@ -97,11 +97,11 @@ fun SessionHistoryDetailScreen(
         }
     ) { padding ->
         Column(modifier = Modifier.fillMaxSize().padding(padding).padding(20.dp).verticalScroll(rememberScrollState())) {
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(bottom = 20.dp)) {
+            Row(verticalAlignment = Alignment.Top, modifier = Modifier.padding(bottom = 20.dp)) {
                 Image(
                     painter = painterResource(LocalCourtTheme.current.pastMabarBadge),
                     contentDescription = null,
-                    modifier = Modifier.size(56.dp).clip(CircleShape)
+                    modifier = Modifier.size(56.dp)
                 )
                 Column(modifier = Modifier.padding(start = 12.dp)) {
                     Text(state.session?.name ?: "Mabar", style = themeTitle(20.sp), color = Theme.textPrimary)

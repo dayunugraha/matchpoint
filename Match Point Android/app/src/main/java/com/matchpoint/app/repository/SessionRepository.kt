@@ -327,15 +327,19 @@ class SessionRepository(private val db: AppDatabase) {
     }
 
     /**
-     * Replaces ALL draft matches with [DRAFT_ROUNDS] fair rounds among the Ready players, keeping
-     * the first draft's settings. Live and completed matches are never touched. Returns false
+     * Replaces the generated draft matches with [DRAFT_ROUNDS] fair rounds among the Ready players,
+     * keeping the first draft's settings. Custom drafts stay at the front of the queue; live and
+     * completed matches are never touched. Returns false
      * (changing nothing) if too few players are Ready.
      */
     suspend fun generateRounds(sessionId: UUID, fallbackDeuceMode: DeuceMode): Boolean {
         val session = sessionDao.getById(sessionId) ?: return false
         val drafts = matchDao.getForSession(sessionId).filter { it.status == MatchStatus.DRAFT }
-        val template = drafts.firstOrNull()
-        val type = template?.type ?: session.preferredMatchType
+        // An empty custom draft is an abandoned one, so it goes too.
+        val (kept, replaced) = drafts.partition { it.isCustom && participantDao.getForMatch(it.id).isNotEmpty() }
+        val generated = drafts.firstOrNull { !it.isCustom }
+        val template = generated ?: drafts.firstOrNull()
+        val type = generated?.type ?: session.preferredMatchType
         // Whoever is on court right now already counts as having played one more.
         val onCourt = matchDao.getForSession(sessionId).filter { it.status == MatchStatus.LIVE }
             .flatMap { participantDao.getForMatch(it.id) }.map { it.playerId }.toSet()
@@ -343,7 +347,8 @@ class SessionRepository(private val db: AppDatabase) {
         val plan = MatchGenerator.plan(type, eligible, pairingHistory(sessionId), DRAFT_ROUNDS)
         if (plan.isEmpty()) return false
         db.withTransaction {
-            drafts.forEach { matchDao.delete(it) } // participants cascade
+            replaced.forEach { matchDao.delete(it) } // participants cascade
+            kept.forEachIndexed { i, m -> matchDao.update(m.copy(displayOrder = DRAFT_ROUNDS + kept.size - i)) }
             plan.forEachIndexed { i, proposal ->
                 val m = createDraftMatch(
                     sessionId, type, template?.firstToGames ?: session.preferredFirstToGames,
@@ -362,7 +367,7 @@ class SessionRepository(private val db: AppDatabase) {
         val drafts = matchDao.getForSession(sessionId).filter { it.status == MatchStatus.DRAFT }
         // A fresh mabar's untouched empty draft becomes the custom match instead of leaving a stray one.
         drafts.firstOrNull { participantDao.getForMatch(it.id).isEmpty() }?.let {
-            return it.copy(type = type).also { m -> matchDao.update(m) }
+            return it.copy(type = type, isCustom = true).also { m -> matchDao.update(m) }
         }
         val template = drafts.firstOrNull()
         val m = createDraftMatch(
@@ -370,7 +375,7 @@ class SessionRepository(private val db: AppDatabase) {
             template?.deuceMode ?: fallbackDeuceMode
         )
         // Highest displayOrder sorts first, so a custom match jumps to the front: it becomes "next".
-        val placed = m.copy(displayOrder = (drafts.maxOfOrNull { it.displayOrder } ?: 0) + 1)
+        val placed = m.copy(displayOrder = (drafts.maxOfOrNull { it.displayOrder } ?: 0) + 1, isCustom = true)
         matchDao.update(placed)
         return placed
     }

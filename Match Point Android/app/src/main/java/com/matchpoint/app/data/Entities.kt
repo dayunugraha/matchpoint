@@ -81,7 +81,9 @@ data class MatchEntity(
     val regenerateCount: Int = 0,
     val displayOrder: Int = 0,
     val manualServerOverridePlayerId: UUID?,
-    val manualServerOverrideGameIndex: Int?
+    val manualServerOverrideGameIndex: Int?,
+    // Hand-made by the host, so Re-generate leaves it alone.
+    @ColumnInfo(defaultValue = "0") val isCustom: Boolean = false
 )
 
 /** History order and M-numbers follow this: M1 is the match that started first. */

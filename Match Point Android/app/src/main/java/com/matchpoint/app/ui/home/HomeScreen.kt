@@ -70,6 +70,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
@@ -251,6 +252,13 @@ fun HomeScreen(
                             onGenerated = { playersOpen = false },
                             onShowMessage = { msg -> scope.launch { snackbarHostState.currentSnackbarData?.dismiss(); snackbarHostState.showSnackbar(msg) } }
                         )
+                        if (state.suggestRegenerate) {
+                            PlayersChangedCard(
+                                enabled = state.canGenerate,
+                                onDisabledClick = { scope.launch { snackbarHostState.currentSnackbarData?.dismiss(); snackbarHostState.showSnackbar("Mark at least ${state.draftType.requiredPlayerCount} players as Ready to generate matches") } },
+                                onConfirm = { viewModel.generateMatches(); playersOpen = false }
+                            )
+                        }
                         if (!state.isFresh) players()
                     }
                 }
@@ -508,6 +516,53 @@ private fun PlayersSection(state: HomeUiState, viewModel: HomeViewModel, open: B
     }
 }
 
+@Composable
+private fun CustomLabel() {
+    Text(
+        "Custom",
+        fontFamily = GoogleSans, fontWeight = FontWeight.SemiBold, fontSize = 10.sp, color = Theme.accent,
+        modifier = Modifier.clip(SmoothCorner(6.dp)).background(Theme.accent.copy(alpha = 0.14f)).padding(horizontal = 6.dp, vertical = 2.dp)
+    )
+}
+
+@Composable
+private fun RegenerateDialog(onDismiss: () -> Unit, onConfirm: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Re-generate matches?") },
+        text = { Text("Upcoming matches will be replaced with a new set, including ones you edited. Custom, live and finished matches stay.") },
+        confirmButton = { TextButton(onClick = onConfirm) { Text("Re-generate") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
+    )
+}
+
+/** Shown when the Ready list no longer matches the upcoming matches, so re-generating isn't hidden in a menu. */
+@Composable
+private fun PlayersChangedCard(enabled: Boolean, onDisabledClick: () -> Unit, onConfirm: () -> Unit) {
+    var confirm by remember { mutableStateOf(false) }
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        modifier = Modifier.fillMaxWidth().clip(SmoothCorner(14.dp)).background(Theme.accent.copy(alpha = 0.12f)).padding(14.dp)
+    ) {
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text("Player list changed", fontFamily = GoogleSans, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, color = Theme.textPrimary)
+            Text("Update the upcoming matches.", fontFamily = GoogleSans, fontSize = 12.sp, color = Theme.textSecondary)
+        }
+        Text(
+            "Re-generate",
+            fontFamily = GoogleSans, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, color = Theme.accentText,
+            modifier = Modifier
+                .alpha(if (enabled) 1f else 0.5f)
+                .clip(SmoothCorner(10.dp))
+                .background(Theme.accent)
+                .clickable { if (enabled) confirm = true else onDisabledClick() }
+                .padding(horizontal = 14.dp, vertical = 10.dp)
+        )
+    }
+    if (confirm) RegenerateDialog(onDismiss = { confirm = false }, onConfirm = { confirm = false; onConfirm() })
+}
+
 /**
  * The match area of the mabar card: one framed box holding the live match (or, when idle, the
  * match about to start) with its CTA, plus a folded "See next match" list of the next 5 drafts.
@@ -563,6 +618,7 @@ private fun MatchesSection(
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                         PulsingDot(pulsing = live != null)
                         Text("LIVE MATCH", style = themeTitle(15.sp), color = Theme.textPrimary)
+                        if (main.match.isCustom) CustomLabel()
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
                         var menuOpen by remember { mutableStateOf(false) }
@@ -628,11 +684,14 @@ private fun MatchesSection(
                                     .border(1.dp, Theme.cardBorder, SmoothCorner(14.dp))
                                     .padding(start = 14.dp, top = 6.dp, bottom = 6.dp, end = 6.dp)
                             ) {
-                                Text(
-                                    if (draft.hasAnyPlayers) "${draft.sideANames.joinToString(" - ")}  vs  ${draft.sideBNames.joinToString(" - ")}" else "No players yet",
-                                    fontFamily = GoogleSans, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, color = Theme.textPrimary,
-                                    modifier = Modifier.weight(1f).clickable { onOpenSelectPlayers(draft.match.id, "ANY") }
-                                )
+                                Row(modifier = Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    if (draft.match.isCustom) CustomLabel()
+                                    Text(
+                                        if (draft.hasAnyPlayers) "${draft.sideANames.joinToString(" - ")}  vs  ${draft.sideBNames.joinToString(" - ")}" else "No players yet",
+                                        fontFamily = GoogleSans, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, color = Theme.textPrimary,
+                                        modifier = Modifier.clickable { onOpenSelectPlayers(draft.match.id, "ANY") }
+                                    )
+                                }
                                 var rowMenu by remember { mutableStateOf(false) }
                                 Box {
                                     IconButton(onClick = { rowMenu = true }, modifier = Modifier.size(32.dp).clip(CircleShape)) {
@@ -664,12 +723,9 @@ private fun MatchesSection(
         )
     }
     if (confirmRegenerate) {
-        AlertDialog(
-            onDismissRequest = { confirmRegenerate = false },
-            title = { Text("Re-generate matches?") },
-            text = { Text("All upcoming matches will be replaced with a new set, including ones you edited or added. Live and finished matches stay.") },
-            confirmButton = { TextButton(onClick = { confirmRegenerate = false; viewModel.generateMatches(); onGenerated() }) { Text("Re-generate") } },
-            dismissButton = { TextButton(onClick = { confirmRegenerate = false }) { Text("Cancel") } }
+        RegenerateDialog(
+            onDismiss = { confirmRegenerate = false },
+            onConfirm = { confirmRegenerate = false; viewModel.generateMatches(); onGenerated() }
         )
     }
     if (customDialog) {

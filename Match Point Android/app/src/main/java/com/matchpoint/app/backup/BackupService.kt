@@ -115,6 +115,7 @@ class BackupService(private val db: AppDatabase) {
                     .put("finalScoreB", m.finalScoreB ?: JSONObject.NULL)
                     .put("regenerateCount", m.regenerateCount)
                     .put("displayOrder", m.displayOrder)
+                    .put("isCustom", m.isCustom)
                     .put("manualServerOverridePlayerID", m.manualServerOverridePlayerId?.toString() ?: JSONObject.NULL)
                     .put("manualServerOverrideGameIndex", m.manualServerOverrideGameIndex ?: JSONObject.NULL)
 
@@ -250,6 +251,7 @@ class BackupService(private val db: AppDatabase) {
                         finalScoreB = m.intOrNull("finalScoreB"),
                         regenerateCount = m.optInt("regenerateCount", 0),
                         displayOrder = m.optInt("displayOrder", 0),
+                        isCustom = m.optBoolean("isCustom", false),
                         manualServerOverridePlayerId = m.uuidOrNull("manualServerOverridePlayerID"),
                         manualServerOverrideGameIndex = m.intOrNull("manualServerOverrideGameIndex")
                     )

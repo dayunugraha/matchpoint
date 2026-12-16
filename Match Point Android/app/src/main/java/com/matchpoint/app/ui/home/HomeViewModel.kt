@@ -55,7 +55,7 @@ data class HomeUiState(
     /** Drafts exist but no longer match who is Ready — offer to re-generate. */
     val suggestRegenerate: Boolean = false
 ) {
-    val draftType: MatchType get() = draftMatch?.match?.type ?: activeSession?.preferredMatchType ?: MatchType.DOUBLES
+    val draftType: MatchType get() = drafts.firstOrNull { !it.match.isCustom }?.match?.type ?: activeSession?.preferredMatchType ?: MatchType.DOUBLES
     val canGenerate: Boolean get() = readyCount >= draftType.requiredPlayerCount
     val hasPlannedPlayers: Boolean get() = drafts.any { it.hasAnyPlayers }
     /** Brand-new mabar: only the untouched empty draft exists, so show just Generate / Custom. */
@@ -92,9 +92,12 @@ class HomeViewModel(
                     val ready = sessionPlayers.filter { it.state != com.matchpoint.app.domain.SessionPlayerState.REGISTERED }.map { it.playerId }.toSet()
                     val planned = drafts.flatMap { m -> participantsByMatch[m.match.id].orEmpty().map { it.playerId } }.toSet()
                     val onCourt = matchesUi.filter { it.match.status == MatchStatus.LIVE }.flatMap { m -> participantsByMatch[m.match.id].orEmpty().map { it.playerId } }.toSet()
-                    val suggest = planned.isNotEmpty() && (
-                        ready.any { it !in planned && it !in onCourt } || planned.any { it !in ready } ||
-                            drafts.any { it.hasAnyPlayers && !it.isReadyToStart }
+                    // Re-generate leaves custom matches alone, so only a generated schedule can be out of date.
+                    val generated = drafts.filter { !it.match.isCustom && it.hasAnyPlayers }
+                    val generatedPlayers = generated.flatMap { m -> participantsByMatch[m.match.id].orEmpty().map { it.playerId } }.toSet()
+                    val suggest = generated.isNotEmpty() && (
+                        ready.any { it !in planned && it !in onCourt } || generatedPlayers.any { it !in ready } ||
+                            generated.any { !it.isReadyToStart }
                         )
                     HomeUiState(
                         activeSession = session,
