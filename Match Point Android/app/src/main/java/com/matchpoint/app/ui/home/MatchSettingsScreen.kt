@@ -7,6 +7,10 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.runtime.setValue
+import kotlinx.coroutines.launch
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.CheckCircle
@@ -45,6 +49,11 @@ fun MatchSettingsScreen(
 ) {
     val viewModel: MatchSettingsViewModel = viewModel(factory = MatchSettingsViewModel.Factory(repository, matchId))
     val state by viewModel.uiState.collectAsState()
+    val session by androidx.compose.runtime.produceState<com.matchpoint.app.data.SessionEntity?>(null, state.match?.sessionId) {
+        state.match?.sessionId?.let { id -> repository.observeSession(id).collect { value = it } }
+    }
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    var editing by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
 
     Scaffold(
         containerColor = Color.Transparent,
@@ -62,6 +71,33 @@ fun MatchSettingsScreen(
         }
     ) { padding ->
         Column(modifier = Modifier.fillMaxSize().padding(padding).padding(20.dp)) {
+            session?.let { s ->
+                Text("MABAR", fontFamily = GoogleSans, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, fontSize = 11.sp, color = Theme.textSecondary, modifier = Modifier.padding(bottom = 8.dp))
+                GlassCard(modifier = Modifier.fillMaxWidth().padding(bottom = 20.dp).clickable { editing = true }) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(s.name, fontFamily = GoogleSans, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold, fontSize = 16.sp, color = Theme.textPrimary)
+                            Text(java.text.DateFormat.getDateInstance().format(java.util.Date(s.date)), fontFamily = GoogleSans, fontSize = 12.sp, color = Theme.textSecondary)
+                            if (s.startTime != null && s.endTime != null) {
+                                val timeFmt = java.text.SimpleDateFormat("h:mm a", java.util.Locale.getDefault())
+                                Text("${timeFmt.format(java.util.Date(s.startTime))} – ${timeFmt.format(java.util.Date(s.endTime))}", fontFamily = GoogleSans, fontSize = 12.sp, color = Theme.textSecondary)
+                            }
+                        }
+                        Icon(Icons.Default.Edit, contentDescription = "Edit mabar", tint = Theme.textSecondary, modifier = Modifier.size(18.dp))
+                    }
+                }
+                if (editing) com.matchpoint.app.ui.common.EditSessionDetailsDialog(
+                    initialName = s.name,
+                    initialDate = s.date,
+                    initialStartTime = s.startTime,
+                    initialEndTime = s.endTime,
+                    onDismiss = { editing = false },
+                    onSave = { name, date, start, end ->
+                        scope.launch { repository.updateSessionDetails(s, name, date, start, end) }
+                        editing = false
+                    }
+                )
+            }
             Text("SCORING AT 40–40", fontFamily = GoogleSans, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, fontSize = 11.sp, color = Theme.textSecondary, modifier = Modifier.padding(bottom = 8.dp))
             GlassCard(modifier = Modifier.fillMaxWidth()) {
                 com.matchpoint.app.ui.common.DeuceModePicker(selected = state.deuceMode, onSelect = { viewModel.setDeuceMode(it) })

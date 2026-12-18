@@ -46,8 +46,13 @@ class SessionRosterViewModel(
         viewModelScope.launch { repository.addNewPlayer(name.trim(), sessionId) }
     }
 
-    fun registerExisting(playerId: UUID) {
-        viewModelScope.launch { repository.registerExistingPlayer(playerId, sessionId) }
+    fun addPlayers(ids: Collection<UUID>) {
+        viewModelScope.launch { ids.forEach { repository.registerExistingPlayer(it, sessionId) } }
+    }
+
+    fun addRosterPlayer(name: String, onCreated: (UUID) -> Unit) {
+        if (name.isBlank()) return
+        viewModelScope.launch { onCreated(repository.addPlayerToRoster(name.trim()).id) }
     }
 
     fun toggleAvailable(sessionPlayer: SessionPlayerEntity) {

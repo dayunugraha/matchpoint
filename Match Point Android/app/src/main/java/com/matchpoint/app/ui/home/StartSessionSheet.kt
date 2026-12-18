@@ -105,7 +105,8 @@ fun StartSessionSheet(viewModel: HomeViewModel, onDismiss: () -> Unit, onCreated
             onToggle = { id -> selectedPlayers = if (id in selectedPlayers) selectedPlayers - id else selectedPlayers + id },
             onAddNew = { n -> viewModel.addRosterPlayer(n) { id -> selectedPlayers = selectedPlayers + id } },
             onBack = { step = 0 },
-            canCreate = draftSessionId != null && selectedPlayers.size >= (if (matchType == com.matchpoint.app.domain.MatchType.SINGLES) 2 else 4),
+            required = matchType.requiredPlayerCount,
+            canCreate = draftSessionId != null && selectedPlayers.size >= matchType.requiredPlayerCount,
             onCreate = {
                 val id = draftSessionId ?: return@PlayerPickerStep
                 val endTime = startTimeMillis?.let { it + (durationHours * 3600_000).toLong() }
@@ -443,31 +444,42 @@ private fun WinConditionRow(title: String, subtitle: String, selected: Boolean, 
 
 /** Step 2 of creating a mabar: pick who is joining. Whole row is tappable; list is A–Z and searchable. */
 @Composable
-private fun PlayerPickerStep(
+internal fun PlayerPickerStep(
     players: List<com.matchpoint.app.data.PlayerEntity>,
     selected: Set<UUID>,
     onToggle: (UUID) -> Unit,
     onAddNew: (String) -> Unit,
     onBack: () -> Unit,
+    required: Int?,
     canCreate: Boolean,
-    onCreate: () -> Unit
+    onCreate: () -> Unit,
+    title: String = "Who's joining?",
+    caption: String = "Pick everyone coming to this mabar, not just one match. Matches are arranged from this list.",
+    actionLabel: (Int) -> String = { n -> "Create mabar" + if (n > 0) " with $n ${if (n == 1) "player" else "players"}" else "" },
+    modifier: Modifier = Modifier.fillMaxHeight(0.9f)
 ) {
     var query by remember { mutableStateOf("") }
     val q = query.trim()
     val shown = players.sortedBy { it.name.lowercase() }.filter { q.isEmpty() || it.name.contains(q, ignoreCase = true) }
     val canAddNew = q.isNotEmpty() && players.none { it.name.equals(q, ignoreCase = true) }
 
-    Column(modifier = Modifier.fillMaxWidth().fillMaxHeight(0.9f).navigationBarsPadding().imePadding()) {
+    Column(modifier = modifier.fillMaxWidth().navigationBarsPadding().imePadding()) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text("Back", fontFamily = GoogleSans, fontSize = 15.sp, color = Theme.accent, modifier = Modifier.clickable { onBack() })
-            Text("Select Players", fontFamily = GoogleSans, fontWeight = FontWeight.SemiBold, fontSize = 16.sp, color = Theme.textPrimary)
-            Text("${selected.size} selected", fontFamily = GoogleSans, fontSize = 13.sp, color = Theme.textSecondary)
+            Text(if (selected.size == 1) "1 player" else "${selected.size} players", fontFamily = GoogleSans, fontSize = 13.sp, color = Theme.textSecondary)
         }
         HorizontalDivider(color = Theme.cardBorder)
+        Column(modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(title, fontFamily = GoogleSans, fontWeight = FontWeight.SemiBold, fontSize = 20.sp, color = Theme.textPrimary)
+            Text(
+                caption,
+                fontFamily = GoogleSans, fontSize = 13.sp, color = Theme.textSecondary
+            )
+        }
         Box(modifier = Modifier.padding(16.dp)) { ThemedField(value = query, onValueChange = { query = it }, placeholder = "Search or add a player") }
 
         LazyColumn(modifier = Modifier.weight(1f).padding(horizontal = 16.dp)) {
@@ -484,8 +496,13 @@ private fun PlayerPickerStep(
             }
         }
 
+        if (required != null && selected.size == required) Text(
+            "Only enough for 1 match. Add more if others are coming.",
+            fontFamily = GoogleSans, fontSize = 12.sp, color = Theme.textSecondary,
+            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp)
+        )
         PrimaryButton(
-            text = "Create mabar" + if (selected.isNotEmpty()) " (${selected.size})" else "",
+            text = actionLabel(selected.size),
             enabled = canCreate,
             modifier = Modifier.padding(16.dp),
             onClick = onCreate

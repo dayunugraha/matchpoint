@@ -1,28 +1,24 @@
 package com.matchpoint.app.ui.home
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import com.matchpoint.app.ui.theme.SmoothCorner
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.AddCircle
+import androidx.compose.material.icons.filled.RemoveCircleOutline
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Scaffold
-import com.matchpoint.app.ui.theme.ThemedSwitch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -37,15 +33,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.matchpoint.app.domain.SessionPlayerState
 import com.matchpoint.app.repository.SessionRepository
-import com.matchpoint.app.ui.theme.GhostButton
 import com.matchpoint.app.ui.theme.GlassCard
 import com.matchpoint.app.ui.theme.GoogleSans
 import com.matchpoint.app.ui.theme.Theme
@@ -80,11 +73,32 @@ fun SessionRosterScreen(
         )
     }
 
+    var picking by remember { mutableStateOf(false) }
+    var picked by remember { mutableStateOf(setOf<UUID>()) }
+    if (picking) {
+        androidx.activity.compose.BackHandler { picking = false }
+        com.matchpoint.app.ui.home.PlayerPickerStep(
+            players = state.unregisteredRosterPlayers,
+            selected = picked,
+            onToggle = { id -> picked = if (id in picked) picked - id else picked + id },
+            onAddNew = { n -> viewModel.addRosterPlayer(n) { id -> picked = picked + id } },
+            onBack = { picking = false },
+            required = null,
+            canCreate = picked.isNotEmpty(),
+            onCreate = { viewModel.addPlayers(picked); picking = false },
+            title = "Add players",
+            caption = "Pick who else is joining. They are added as Not ready, so mark them Ready on Home when they arrive.",
+            actionLabel = { n -> if (n > 0) "Add $n ${if (n == 1) "player" else "players"}" else "Add players" },
+            modifier = Modifier.fillMaxSize().statusBarsPadding()
+        )
+        return
+    }
+
     Scaffold(
         containerColor = Color.Transparent,
         topBar = {
             TopAppBar(
-                title = { Text("Add Players", style = themeTitle(18.sp), color = Theme.textPrimary) },
+                title = { Text("Add/remove players", style = themeTitle(18.sp), color = Theme.textPrimary) },
                 navigationIcon = {
                     IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = Theme.textPrimary) }
                 },
@@ -96,48 +110,16 @@ fun SessionRosterScreen(
         }
     ) { padding ->
         Column(modifier = Modifier.fillMaxSize().padding(padding).padding(20.dp).verticalScroll(rememberScrollState())) {
-            Text("FROM ROSTER", fontFamily = GoogleSans, fontWeight = FontWeight.Bold, fontSize = 11.sp, color = Theme.textSecondary, modifier = Modifier.padding(bottom = 8.dp))
-            if (state.unregisteredRosterPlayers.isEmpty()) {
-                Text("Everyone in the roster is already registered today.", fontFamily = GoogleSans, fontSize = 13.sp, color = Theme.textSecondary)
+            Row(modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Text("IN THIS MABAR (${state.roster.size})", fontFamily = GoogleSans, fontWeight = FontWeight.Bold, fontSize = 11.sp, color = Theme.textSecondary)
+                Text(
+                    "+ Add players", fontFamily = GoogleSans, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, color = Theme.accent,
+                    modifier = Modifier.clip(SmoothCorner(8.dp)).clickable { picked = emptySet(); picking = true }.padding(horizontal = 8.dp, vertical = 4.dp)
+                )
+            }
+            if (state.roster.isEmpty()) {
+                Text("No players yet. Tap + Add players.", fontFamily = GoogleSans, fontSize = 13.sp, color = Theme.textSecondary)
             } else {
-                GlassCard(modifier = Modifier.fillMaxWidth()) {
-                    Column {
-                        state.unregisteredRosterPlayers.forEachIndexed { index, player ->
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable { viewModel.registerExisting(player.id) }
-                                    .padding(vertical = 8.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(player.name, fontFamily = GoogleSans, fontSize = 14.sp, color = Theme.textPrimary)
-                                Icon(Icons.Default.AddCircle, contentDescription = "Add", tint = Theme.accent)
-                            }
-                            if (index < state.unregisteredRosterPlayers.size - 1) HorizontalDivider(color = Theme.cardBorder)
-                        }
-                    }
-                }
-            }
-
-            Text("NEW PLAYER", fontFamily = GoogleSans, fontWeight = FontWeight.Bold, fontSize = 11.sp, color = Theme.textSecondary, modifier = Modifier.padding(top = 20.dp, bottom = 8.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                ThemedField(
-                    value = newName,
-                    onValueChange = { newName = it },
-                    placeholder = "Player name",
-                    modifier = Modifier.weight(1f)
-                )
-                GhostButton(
-                    text = "Add",
-                    modifier = Modifier.padding(start = 8.dp).weight(0.5f),
-                    enabled = newName.isNotBlank(),
-                    onClick = { viewModel.addNewPlayer(newName); newName = "" }
-                )
-            }
-
-            if (state.roster.isNotEmpty()) {
-                Text("TODAY'S ROSTER", fontFamily = GoogleSans, fontWeight = FontWeight.Bold, fontSize = 11.sp, color = Theme.textSecondary, modifier = Modifier.padding(top = 24.dp, bottom = 8.dp))
                 GlassCard(modifier = Modifier.fillMaxWidth()) {
                     Column {
                         state.roster.forEachIndexed { index, rp ->
@@ -147,25 +129,15 @@ fun SessionRosterScreen(
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Column {
+                                Column(modifier = Modifier.weight(1f)) {
                                     Text(rp.name, fontFamily = GoogleSans, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, color = Theme.textPrimary)
-                                    Text(if (locked) "Already played, cannot be removed" else stateLabel(rp.sessionPlayer.state), fontFamily = GoogleSans, fontSize = 12.sp, color = Theme.textSecondary)
+                                    Text(
+                                        if (rp.sessionPlayer.state == SessionPlayerState.PLAYING) "Playing" else if (locked) "Already played" else stateLabel(rp.sessionPlayer.state),
+                                        fontFamily = GoogleSans, fontSize = 12.sp, color = Theme.textSecondary
+                                    )
                                 }
-                                if (rp.sessionPlayer.state == SessionPlayerState.PLAYING && locked) {
-                                    Text("Playing", fontFamily = GoogleSans, fontSize = 12.sp, color = Theme.accent)
-                                } else {
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        ThemedSwitch(
-                                            checked = rp.sessionPlayer.state == SessionPlayerState.AVAILABLE,
-                                            onCheckedChange = { viewModel.toggleAvailable(rp.sessionPlayer) }
-                                        )
-                                        TextButton(
-                                            enabled = !locked,
-                                            onClick = { viewModel.draftMatchCount(rp.sessionPlayer) { n -> pendingRemoval = rp.sessionPlayer to n } }
-                                        ) {
-                                            Text("Remove", color = if (locked) Theme.textSecondary else Theme.danger, fontSize = 12.sp)
-                                        }
-                                    }
+                                if (!locked) IconButton(onClick = { viewModel.draftMatchCount(rp.sessionPlayer) { n -> pendingRemoval = rp.sessionPlayer to n } }) {
+                                    Icon(Icons.Default.RemoveCircleOutline, contentDescription = "Remove ${rp.name}", tint = Theme.danger)
                                 }
                             }
                             if (index < state.roster.size - 1) HorizontalDivider(color = Theme.cardBorder)
@@ -174,30 +146,6 @@ fun SessionRosterScreen(
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun ThemedField(value: String, onValueChange: (String) -> Unit, placeholder: String, modifier: Modifier = Modifier) {
-    Box(
-        contentAlignment = Alignment.CenterStart,
-        modifier = modifier
-            .clip(SmoothCorner(10.dp))
-            .background(Theme.fieldFill)
-            .height(44.dp)
-            .padding(horizontal = 12.dp)
-    ) {
-        if (value.isEmpty()) {
-            Text(placeholder, fontFamily = GoogleSans, fontSize = 14.sp, color = Theme.fieldText.copy(alpha = 0.45f))
-        }
-        BasicTextField(
-            value = value,
-            onValueChange = onValueChange,
-            singleLine = true,
-            textStyle = TextStyle(fontFamily = GoogleSans, fontSize = 14.sp, color = Theme.fieldText),
-            cursorBrush = SolidColor(Theme.fieldText),
-            modifier = Modifier.fillMaxWidth()
-        )
     }
 }
 

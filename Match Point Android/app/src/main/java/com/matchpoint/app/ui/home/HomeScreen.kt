@@ -123,7 +123,6 @@ fun HomeScreen(
     }
 
     var showStartSheet by remember { mutableStateOf(false) }
-    var showRenameDialog by remember { mutableStateOf(false) }
     var showEndDialog by remember { mutableStateOf(false) }
     var menuExpanded by remember { mutableStateOf(false) }
     val session = state.activeSession
@@ -213,13 +212,12 @@ fun HomeScreen(
                                     Icon(Icons.Default.Settings, contentDescription = "Mabar settings", tint = Theme.textSecondary, modifier = Modifier.size(18.dp))
                                 }
                                 DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
-                                    DropdownMenuItem(text = { Text("Edit Mabar Name") }, onClick = { menuExpanded = false; showRenameDialog = true })
-                                    DropdownMenuItem(text = { Text("End Session") }, onClick = { menuExpanded = false; showEndDialog = true })
-                                    DropdownMenuItem(text = { Text("Manage Players") }, onClick = { menuExpanded = false; onOpenSessionRoster(session.id) })
+                                    DropdownMenuItem(text = { Text("Add/remove players") }, onClick = { menuExpanded = false; onOpenSessionRoster(session.id) })
                                     val settingsTarget = state.liveMatch ?: state.draftMatch
                                     if (settingsTarget != null) {
                                         DropdownMenuItem(text = { Text("Match Settings") }, onClick = { menuExpanded = false; onOpenMatchSettings(settingsTarget.match.id) })
                                     }
+                                    DropdownMenuItem(text = { Text("End Session") }, onClick = { menuExpanded = false; showEndDialog = true })
                                 }
                             }
                         }
@@ -274,20 +272,6 @@ fun HomeScreen(
             onDismiss = { showStartSheet = false },
             onCreated = {
                 scope.launch { snackbarHostState.showSnackbar("Mabar created — let's hit the court!") }
-            }
-        )
-    }
-
-    if (showRenameDialog && session != null) {
-        com.matchpoint.app.ui.common.EditSessionDetailsDialog(
-            initialName = session.name,
-            initialDate = session.date,
-            initialStartTime = session.startTime,
-            initialEndTime = session.endTime,
-            onDismiss = { showRenameDialog = false },
-            onSave = { name, date, start, end ->
-                viewModel.updateSessionDetails(name, date, start, end)
-                showRenameDialog = false
             }
         )
     }
