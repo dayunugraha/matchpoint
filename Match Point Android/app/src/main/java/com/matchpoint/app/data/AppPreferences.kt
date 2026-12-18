@@ -49,6 +49,15 @@ class AppPreferences(context: Context) {
         _seenUpdate.value = versionCode
     }
 
+    /** Whether the Next match list on Home is expanded; stays as the user left it until they toggle it. */
+    private val _nextMatchOpen = MutableStateFlow(prefs.getBoolean(KEY_NEXT_MATCH_OPEN, false))
+    val nextMatchOpen: StateFlow<Boolean> = _nextMatchOpen
+
+    fun setNextMatchOpen(open: Boolean) {
+        prefs.edit().putBoolean(KEY_NEXT_MATCH_OPEN, open).apply()
+        _nextMatchOpen.value = open
+    }
+
     private val _courtTheme = MutableStateFlow(readCourtTheme())
     val courtTheme: StateFlow<CourtTheme> = _courtTheme
 
@@ -92,6 +101,7 @@ class AppPreferences(context: Context) {
         private const val KEY_ANNOUNCER = "announcer_enabled"
         private const val KEY_UPDATE_DISMISSED = "update_dismissed_code"
         private const val KEY_UPDATE_SEEN = "update_seen_code"
+        private const val KEY_NEXT_MATCH_OPEN = "next_match_open"
         private const val KEY_USER_NAME = "user_name"
         private const val KEY_USER_EMAIL = "user_email"
         private const val KEY_COURT_THEME = "selected_theme"

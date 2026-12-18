@@ -135,7 +135,7 @@ private fun PlayerRow(player: SelectablePlayer, onClick: () -> Unit) {
                 fontSize = 15.sp,
                 color = if (!player.ready) Theme.textSecondary else if (assigned) Theme.accent else Theme.textPrimary
             )
-            Text(if (player.ready) "Ready" else "Not ready", fontFamily = GoogleSans, fontSize = 12.sp, color = Theme.textSecondary)
+            Text(if (player.onCourt) "Playing now" else if (player.ready) "Ready" else "Not ready", fontFamily = GoogleSans, fontSize = 12.sp, color = Theme.textSecondary)
         }
     }
 }

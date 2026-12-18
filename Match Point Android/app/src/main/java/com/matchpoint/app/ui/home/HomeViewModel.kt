@@ -227,6 +227,10 @@ class HomeViewModel(
         }
     }
 
+    fun abandonMatch(match: MatchEntity) {
+        viewModelScope.launch { repository.abandonLiveMatch(match) }
+    }
+
     fun removeDraft(match: MatchEntity) {
         viewModelScope.launch { repository.deleteDraft(match) }
     }

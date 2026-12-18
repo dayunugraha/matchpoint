@@ -18,7 +18,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.util.UUID
 
-data class SelectablePlayer(val id: UUID, val name: String, val side: Side?, val ready: Boolean)
+data class SelectablePlayer(val id: UUID, val name: String, val side: Side?, val ready: Boolean, val onCourt: Boolean = false)
 
 data class SelectPlayersUiState(
     val match: MatchEntity? = null,
@@ -58,11 +58,14 @@ class SelectPlayersViewModel(
                 val selection = override ?: baseSelection
 
                 val nameOf = { id: UUID -> players.firstOrNull { it.id == id }?.name ?: "?" }
-                // Everyone registered to this mabar, Ready or not (the match's own participants are
-                // PLAYING; players PLAYING in another draft are busy and left out).
-                val candidates = sessionPlayers.filter { it.state != SessionPlayerState.PLAYING || it.playerId in selection.keys }
-                val selectable = candidates.map { sp ->
-                    SelectablePlayer(sp.playerId, nameOf(sp.playerId), selection[sp.playerId], ready = sp.state != SessionPlayerState.REGISTERED)
+                // Everyone registered to this mabar, Ready or not. Players on court right now stay
+                // pickable: a draft reserves nobody, and it can only start once the live match is done.
+                val selectable = sessionPlayers.map { sp ->
+                    SelectablePlayer(
+                        sp.playerId, nameOf(sp.playerId), selection[sp.playerId],
+                        ready = sp.state != SessionPlayerState.REGISTERED,
+                        onCourt = sp.state == SessionPlayerState.PLAYING
+                    )
                 }.sortedBy { it.name.lowercase() }
 
                 SelectPlayersUiState(match = match, requiredPerSide = match.type.requiredPlayerCount / 2, players = selectable)
